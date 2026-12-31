@@ -109,6 +109,10 @@ struct d3d11_dovi_placebo *D3D11_DoviPlaceboCreate(const struct d3d11_dovi_setup
     // Only the chroma gets scaled here. This takes one pass instead of several,
     // which matters for 4K video with many pictures per second.
     pl->params.upscaler = &pl_filter_bicubic;
+    // Above 4K at 60 pictures per second even that is too much for common GPUs.
+    const double rate = (double) setup->rate_num / setup->rate_den;
+    if (rate * setup->width * setup->height > 3840. * 2160. * 61.)
+        pl->params.upscaler = &pl_filter_bilinear;
     return pl;
 
 error:
