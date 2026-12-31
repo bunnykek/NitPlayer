@@ -1,11 +1,20 @@
-# Drive the built player through seek, pause, fullscreen, speed and subtitles
-# while Dolby Vision plays, and capture its window after each step.
+# Drive the built player while Dolby Vision plays, and capture its window at
+# chosen moments. Each step is a command of the rc interface, or one of:
+#   wait SECONDS, shot NAME, resize WIDTH HEIGHT
+# The default steps go through seek, pause, fullscreen, speed and subtitles.
 param(
     [Parameter(Mandatory)][string]$File,
     [string]$OutDir = $env:TEMP,
     [string]$Player = "$PSScriptRoot\dist\vlc.exe",
     [string[]]$Options = @(),
-    [int]$Port = 42123
+    [int]$Port = 42123,
+    [string[]]$Steps = @(
+        'wait 2', 'shot start', 'seek 40', 'wait 1.5', 'shot seek_fwd', 'seek 5', 'wait 1.5', 'shot seek_back',
+        'pause', 'wait 1', 'shot paused', 'resize 1000 900', 'wait 1', 'shot paused_resized', 'pause', 'wait 1',
+        'fullscreen on', 'wait 2', 'shot fullscreen', 'fullscreen off', 'rate 2', 'wait 2', 'shot rate2',
+        'seek 7', 'wait 0.15', 'seek 14', 'wait 0.15', 'seek 21', 'wait 0.15', 'seek 28', 'wait 0.15',
+        'seek 35', 'wait 0.15', 'seek 42', 'wait 0.15', 'seek 49', 'wait 0.15', 'seek 56', 'wait 1', 'shot seek_burst',
+        'stop', 'wait 1', 'play', 'wait 2', 'shot replay')
 )
 $srt = Join-Path $OutDir 'controls.srt'
 "1`r`n00:00:00,000 --> 00:10:00,000`r`nSubtitle test`r`n" | Set-Content $srt -Encoding ascii
@@ -47,16 +56,16 @@ function Save-Step([string]$name) {
     $b = New-Object Drawing.Bitmap ([int]($r.Ri * $s)), ([int]($r.B * $s)); $g = [Drawing.Graphics]::FromImage($b); $dc = $g.GetHdc()
     [void][CtlWin]::PrintWindow($h, $dc, 3); $g.ReleaseHdc($dc); $g.Dispose(); $b.Save((Join-Path $OutDir "ctl_$name.png")); "  ${name}: $($b.Width)x$($b.Height)"; $b.Dispose()
 }
-Start-Sleep 2; Save-Step 'start'
-$w.WriteLine('seek 40'); Start-Sleep -Milliseconds 1500; Save-Step 'seek_fwd'
-$w.WriteLine('seek 5'); Start-Sleep -Milliseconds 1500; Save-Step 'seek_back'
-$w.WriteLine('pause'); Start-Sleep 1; Save-Step 'paused'
-[void][CtlWin]::SetWindowPos([CtlWin]::Find([uint32]$p.Id), [IntPtr]::Zero, 0, 0, 1000, 900, 0x16); Start-Sleep 1; Save-Step 'paused_resized'
-$w.WriteLine('pause'); Start-Sleep 1
-$w.WriteLine('fullscreen on'); Start-Sleep 2; Save-Step 'fullscreen'
-$w.WriteLine('fullscreen off'); $w.WriteLine('rate 2'); Start-Sleep 2; Save-Step 'rate2'
-1..8 | ForEach-Object { $w.WriteLine("seek $($_ * 7)"); Start-Sleep -Milliseconds 150 }; Start-Sleep 1; Save-Step 'seek_burst'
-$w.WriteLine('stop'); Start-Sleep 1; $w.WriteLine('play'); Start-Sleep 2; Save-Step 'replay'
+foreach ($step in $Steps) {
+    $word, $rest = $step -split ' ', 2
+    switch ($word) {
+        'wait'   { Start-Sleep -Milliseconds ([int]([double]$rest * 1000)) }
+        'shot'   { Save-Step $rest }
+        'resize' { $size = $rest -split ' '
+                   [void][CtlWin]::SetWindowPos([CtlWin]::Find([uint32]$p.Id), [IntPtr]::Zero, 0, 0, $size[0], $size[1], 0x16) }
+        default  { $w.WriteLine($step) }
+    }
+}
 $w.WriteLine('shutdown'); if (-not $p.WaitForExit(10000)) { $p.Kill(); 'HUNG on exit (stopped)' } else { 'exit 0x{0:X}' -f $p.ExitCode }
-Get-Content $log | Select-String 'Using the Dolby|Dolby Vision (proc|can)|failed to set up|too late|could not create|error:' |
+Get-Content $log | Select-String 'Dolby Vision (profile|proc|can)|updating the output|using colorspace|failed to set up|too late|could not create|error:' |
     ForEach-Object { $_.Line } | Group-Object { $_ -replace '\d+', '#' } | ForEach-Object { "  $($_.Count)x $($_.Group[0])" }
