@@ -91,12 +91,13 @@ make -C win64 package-win-common > package.log 2>&1 || { tail -40 package.log; e
 rm -rf stage
 cp -r win64/vlc-*/ stage
 rm -rf stage/sdk
+mv stage/vlc.exe stage/NitPlayer.exe
 find stage -type f \( -name '*.dll' -o -name '*.exe' \) -print0 |
     xargs -0 -n 16 -P "$JOBS" x86_64-w64-mingw32-strip --strip-debug
 INNER
 
 OUT="$WORK/build/stage"
-if [ ! -f "$OUT/vlc.exe" ]; then
+if [ ! -f "$OUT/NitPlayer.exe" ]; then
     echo "No packaged player found in $OUT" >&2
     exit 1
 fi

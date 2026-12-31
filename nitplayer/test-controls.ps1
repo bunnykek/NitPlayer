@@ -5,7 +5,7 @@
 param(
     [Parameter(Mandatory)][string]$File,
     [string]$OutDir = $env:TEMP,
-    [string]$Player = "$PSScriptRoot\dist\vlc.exe",
+    [string]$Player = "$PSScriptRoot\dist\NitPlayer.exe",
     [string[]]$Options = @(),
     [int]$Port = 42123,
     [string[]]$Steps = @(

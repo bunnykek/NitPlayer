@@ -10,11 +10,11 @@ param(
     [string[]]$Options = @(),
     [string]$Interface = 'dummy',
     [switch]$Capture,
-    [string]$Player = "$PSScriptRoot\dist\vlc.exe"
+    [string]$Player = "$PSScriptRoot\dist\NitPlayer.exe"
 )
 $log = Join-Path $OutDir "$Name.log"
 Remove-Item $log -ErrorAction SilentlyContinue
-$vlcArgs = @('-I', $Interface, '--no-one-instance', '--ignore-config', '--no-qt-privacy-ask', '--no-qt-updates-notif', '--no-video-title-show',
+$vlcArgs = @('-I', $Interface, '--no-one-instance', '--ignore-config', '--no-qt-privacy-ask', '--no-video-title-show',
              '-vv', '--file-logging', "--logfile=`"$log`"", "--start-time=$Start", "--run-time=$Seconds",
              '--no-audio', '--play-and-exit') + $Options + @("`"$File`"", 'vlc://quit')
 $p = Start-Process -FilePath $Player -ArgumentList $vlcArgs -PassThru -WindowStyle $(if ($Interface -eq 'dummy') { 'Hidden' } else { 'Normal' })

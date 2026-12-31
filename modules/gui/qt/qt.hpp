@@ -134,6 +134,14 @@ public:
 /* For marking translatable static strings (like `_()`) */
 #define qtr( ... ) qfut( __VA_ARGS__ )
 
+#define APP_NAME "NitPlayer"
+
+/* The translations name VLC, which this player is based on */
+static inline QString withAppName( QString text )
+{
+    return text.replace( "VLC media player", APP_NAME ).replace( "VLC", APP_NAME );
+}
+
 #define QtCheckboxChanged  QCheckBox::checkStateChanged
 
 #define BUTTONACT( b, a ) connect( b, &QAbstractButton::clicked, this, a )

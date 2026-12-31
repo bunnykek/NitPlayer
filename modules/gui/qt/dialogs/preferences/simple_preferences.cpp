@@ -712,7 +712,7 @@ SPrefsPanel::SPrefsPanel( qt_intf_t *_p_intf, QWidget *_parent,
 
             HKEY h_key;
             char *langReg = NULL;
-            if( RegOpenKeyEx( HKEY_CURRENT_USER, TEXT("Software\\VideoLAN\\VLC\\"), 0, KEY_READ, &h_key )
+            if( RegOpenKeyEx( HKEY_CURRENT_USER, TEXT("Software\\NitPlayer\\"), 0, KEY_READ, &h_key )
                     == ERROR_SUCCESS )
             {
                 WCHAR szData[256];
@@ -732,11 +732,9 @@ SPrefsPanel::SPrefsPanel( qt_intf_t *_p_intf, QWidget *_parent,
                     + qtr( "VLC skins website" ) + QString( "</a>." ) );
             ui.skinsLabel->setFont( italicFont );
 
-#ifdef _WIN32
-            BUTTONACT( ui.assoButton, &SPrefsPanel::assoDialog );
-#else
+            /* Not installed as a program that files can be associated with, and
+             * the button would change the associations of VLC */
             ui.osGroupBox->hide();
-#endif
 
             if( !module_exists( "skins2" ) )
             {
@@ -1389,9 +1387,8 @@ void SPrefsPanel::configML()
 
 void SPrefsPanel::cleanLang() {
     QVLCRegistry qvReg( HKEY_CURRENT_USER );
-    qvReg.DeleteValue( "Software\\VideoLAN\\VLC\\", "Lang" );
-    qvReg.DeleteKey( "Software\\VideoLAN\\", "VLC" );
-    qvReg.DeleteKey( "Software\\", "VideoLAN" );
+    qvReg.DeleteValue( "Software\\NitPlayer\\", "Lang" );
+    qvReg.DeleteKey( "Software\\", "NitPlayer" );
 }
 
 void SPrefsPanel::saveLang() {
@@ -1403,7 +1400,7 @@ void SPrefsPanel::saveLang() {
     else
     {
         QVLCRegistry qvReg( HKEY_CURRENT_USER );
-        qvReg.WriteRegistry( "Software\\VideoLAN\\VLC\\", "Lang", lang );
+        qvReg.WriteRegistry( "Software\\NitPlayer\\", "Lang", lang );
     }
 }
 

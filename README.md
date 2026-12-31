@@ -1,140 +1,82 @@
-# VLC media player
+# NitPlayer
 
-**VLC** is a libre and open source **media player** and **multimedia engine**,
-focused on **playing everything**, and **running everywhere**.
+<img src="modules/gui/qt/pixmaps/misc/cone.svg" width="128" align="right" alt="">
 
-**VLC** can play most multimedia files, discs, streams, devices and is also able to
-convert, encode, **stream** and manipulate streams into numerous formats.
+A free and open source media player for Windows that plays **Dolby Vision**. It is
+based on the development version of [VLC media player](https://www.videolan.org/vlc/) 4
+and plays everything that VLC plays.
 
-VLC is used by many over the world, on numerous platforms, for very different use cases.
+> [!NOTE]
+> This is an independent project. It is not affiliated with or endorsed by VideoLAN
+> or Dolby Laboratories, and it contains no Dolby software.
 
-The **engine of VLC** can be embedded into 3rd party applications, and is called *libVLC*.
+## What it adds to VLC
 
-**VLC** is part of the [VideoLAN project](https://videolan.org) and
-is developed and supported by a community of volunteers.
+- **Dolby Vision** profiles 5, 8.1 and 8.4, on HDR and SDR displays, with two engines:
+  - **Dolby extension**: the one that Windows' own player uses, if it is installed
+    on your computer (*Dolby Vision Extensions* in the Microsoft Store).
+  - **libplacebo**: open source and included. It needs nothing else.
+- **Choice**: pick the engine, HDR or SDR output, and what happens to Dolby and DTS
+  audio, from the menus during playback or in the preferences.
+- **Dolby Atmos over HDMI**: Dolby Digital Plus streams with Atmos are announced as
+  such to the receiver or soundbar, and high bit rate TrueHD is sent correctly.
+- **Smoother high frame rate video**: far fewer late pictures at 120 fps.
 
-The VideoLAN project was started at the university [École Centrale Paris](https://www.centralesupelec.fr/) who
-relicensed VLC under the GPLv2 license in February 2001. Since then, VLC has
-been downloaded **billions** of times.
+| Setting | Menu | Choices |
+|---|---|---|
+| Dolby Vision | Video | Auto, Dolby extension, libplacebo, Off |
+| HDR output | Video | Auto, Always HDR, Always SDR, Generate HDR from SDR |
+| Dolby and DTS audio | Audio | Auto, Send to the device (Atmos), Send to the device (AC-3 and DTS only), Decode on this computer |
+
+*Auto* uses Dolby's extension when it can play the video, and libplacebo otherwise.
+
+### Known limits
+
+- Atmos over HDMI has not been confirmed on a real receiver yet. Reports are welcome.
+- Speakers and headphones get the 5.1 sound of Atmos tracks, without the height objects.
+- Profile 7 (UHD Blu-ray) plays from its base layer only, and has not been tested.
+- libplacebo can still drop pictures with 4K video at 120 fps.
+- *Generate HDR from SDR* needs an NVIDIA graphics card that supports it.
+
+## Requirements
+
+64-bit Windows 10 or 11, and a graphics card that supports Direct3D 11. Dolby Vision
+looks best on an HDR display with HDR turned on in the Windows settings.
+
+The player keeps its settings in `%APPDATA%\NitPlayer`, apart from those of VLC.
+To keep them next to the player instead, create a folder named `portable` there.
+
+## Building
+
+You need Linux, or WSL on Windows, with Docker. Then run:
+
+```sh
+nitplayer/build-player.sh
+```
+
+It downloads VideoLAN's build image and prebuilt libraries, and puts the player in
+`nitplayer/dist`. Allow about 30 GB of free space. Later builds only redo what changed.
+
+`nitplayer/test-playback.ps1` and `nitplayer/test-controls.ps1` play a file and save screenshots
+of the result, to check a build.
+
+## Source code
+
+The code is VLC's, with our changes as separate commits on top of it. The main parts:
+
+| Path | Contents |
+|---|---|
+| `modules/video_output/win32/d3d11_dovi*` | The Dolby Vision engines |
+| `modules/audio_output/` | Audio output and Atmos |
+| `modules/packetizer/a52.h` | Atmos detection |
+| `contrib/src/` | Build recipes and sources of the libraries |
+
+The original description of VLC is in [README-VLC.md](README-VLC.md).
 
 ## License
 
-**VLC** is released under the GPLv2 *(or later)* license.
-*On some platforms, it is de facto GPLv3, because of the licenses of dependencies*.
+GPL version 2 or later, like VLC. See [COPYING](COPYING), [COPYING.LIB](COPYING.LIB)
+for the engine, and [AUTHORS](AUTHORS) for the people who made VLC.
 
-**libVLC**, the engine is released under the LGPLv2 *(or later)* license. \
-This allows embedding the engine in 3rd party applications, while letting them to be licensed under other licenses.
-
-# Platforms
-
-VLC is available for the following platforms:
-- [Windows] *(from 7 and later, including UWP platforms and all versions of Windows 10)*
-- [macOS] *(10.10 and later)*
-- [GNU/Linux] and affiliated
-- [BSD] and affiliated
-- [Android] *(4.2 and later)*, including Android TV and Android Auto
-- [iOS] *(9 and later)*, including AppleTV and iPadOS
-- Haiku, OS/2 and a few others.
-
-[Windows]: https://www.videolan.org/vlc/download-windows.html
-[macOS]: https://www.videolan.org/vlc/download-macosx.html
-[GNU/Linux]: https://www.videolan.org/vlc/#download
-[BSD]: https://www.videolan.org/vlc/download-freebsd.html
-[Android]: https://www.videolan.org/vlc/download-android.html
-[iOS]: https://www.videolan.org/vlc/download-ios.html
-
-Not all platforms receive the same amount of care, due to our limited resources.
-
-**Nota Bene**: The [Android app](https://code.videolan.org/videolan/vlc-android/) and
-the [iOS app](https://code.videolan.org/videolan/vlc-ios/) are located in different repositories
-than the main one.
-
-# Contributing & Community
-
-**VLC** is maintained by a community of people, and VideoLAN is not paying any of them.\
-The community is composed of developers, helpers, maintainers, designers and writers that want
-this open source project to thrive.
-
-The main development of VLC is done in the C language, but this repository also contains
-plenty of C++, Obj-C, asm and Rust.
-
-Other repositories linked to vlc are done in languages including Kotlin/Java [(Android)](https://code.videolan.org/videolan/vlc-android/),
-Swift [(iOS)](https://code.videolan.org/videolan/vlc-ios/), and C# [(libVLCSharp)](https://code.videolan.org/videolan/libvlcsharp/).
-
-We need help with the following tasks:
-- Coding
-- Packaging for Windows, macOS and Linux distributions
-- Technical writing for the documentation
-- Design
-- Support
-- Community management and communication.
-
-Please contribute :)
-
-We are on IRC. You can find us on the **#videolan** channel on *[Libera.chat]*.
-
-[Libera.chat]: https://libera.chat
-
-## Contributions
-
-Contributions are now done through Merge Requests on our [GitLab repository](https://code.videolan.org/videolan/vlc/).
-
-CI and discussions should be resolved before a Merge Request can be merged.
-
-# libVLC
-
-**libVLC** is an embeddable engine for 3rd party applications and frameworks.
-
-It runs on the same platforms as VLC *(and sometimes on more)* and can provide playback,
-streaming and conversion of multimedia files and streams.
-
-
-**libVLC** has numerous bindings for other languages, such as C++, Python and C#.
-
-# Support
-
-## Links
-
-Some useful links that might help you:
-
-- [VLC web site](https://www.videolan.org/vlc/)
-- [Support](https://www.videolan.org/support/)
-- [Forums](https://forum.videolan.org/)
-- [Wiki](https://wiki.videolan.org/)
-- [Developer's Corner](https://wiki.videolan.org/Developers_Corner)
-- [VLC hacking guide](https://wiki.videolan.org/Hacker_Guide)
-- [Bugtracker](https://code.videolan.org/videolan/vlc/-/issues)
-- [VideoLAN web site](https://www.videolan.org/)
-
-## Source Code sitemap
-```
-ABOUT-NLS          - Notes on the Free Translation Project.
-AUTHORS            - VLC authors.
-COPYING            - The GPL license.
-COPYING.LIB        - The LGPL license.
-INSTALL            - Installation and building instructions.
-NEWS               - Important modifications between the releases.
-README             - Project summary.
-THANKS             - VLC contributors.
-
-bin/               - VLC binaries.
-bindings/          - libVLC bindings to other languages.
-compat/            - compatibility library for operating systems missing
-                     essential functionalities.
-contrib/           - Facilities for retrieving external libraries and building
-                     them for systems that don't have the right versions.
-doc/               - Miscellaneous documentation.
-extras/analyser    - Code analyser and editor specific files.
-extras/buildsystem - Different build system specific files.
-extras/misc        - Files that don't fit in the other extras/ categories.
-extras/package     - VLC packaging specific files such as spec files.
-extras/tools/      - Facilities for retrieving external building tools needed
-                     for systems that don't have the right versions.
-include/           - Header files.
-lib/               - libVLC source code.
-modules/           - VLC plugins and modules. Most of the code is here.
-po/                - VLC translations.
-share/             - Common resource files.
-src/               - libvlccore source code.
-test/              - Testing system.
-```
+VLC and VideoLAN are trademarks of VideoLAN. Dolby, Dolby Vision and Dolby Atmos are
+trademarks of Dolby Laboratories.
