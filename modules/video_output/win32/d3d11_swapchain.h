@@ -31,6 +31,8 @@
 #if WINAPI_FAMILY_PARTITION(WINAPI_PARTITION_DESKTOP)
 void *D3D11_CreateLocalSwapchain(vlc_object_t *, d3d11_device_t *, struct dxgi_swapchain *, bool match_display);
 void D3D11_LocalSwapchainCleanupDevice( void *opaque );
+/** Select the colorimetry again on the next update of the output, even if the size stays the same */
+void D3D11_LocalSwapchainReset( void *opaque, bool match_display );
 bool D3D11_LocalSwapchainUpdateOutput( void *opaque, const libvlc_video_render_cfg_t *cfg, libvlc_video_output_cfg_t *out );
 bool D3D11_LocalSwapchainStartEndRendering( void *opaque, bool enter );
 bool D3D11_LocalSwapchainSelectPlane( void *opaque, size_t plane, void *output );

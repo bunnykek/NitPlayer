@@ -91,6 +91,9 @@ static int OverrideProjectionCallback( vlc_object_t *, char const *,
 static int ChangeProjectionCallback( vlc_object_t *, char const *,
                               vlc_value_t, vlc_value_t, void * );
 
+static int DisplayNoticeCallback( vlc_object_t *, char const *,
+                                  vlc_value_t, vlc_value_t, void * );
+
 /*****************************************************************************
  * vout_IntfInit: called during the vout creation to initialise misc things.
  *****************************************************************************/
@@ -163,6 +166,37 @@ static const struct
     { VIDEO_STEREO_OUTPUT_RIGHT_ONLY, N_("Right Only") },
     { VIDEO_STEREO_OUTPUT_SIDE_BY_SIDE, N_("Side-by-Side") },
 };
+
+static const struct vout_choice
+{
+    char psz_value[11];
+    char psz_label[22];
+} p_dolby_vision_values[] = {
+    { "auto",       N_("Auto") },
+    { "dolby",      N_("Dolby extension") },
+    { "libplacebo", "libplacebo" },
+    { "off",        N_("Off") },
+}, p_hdr_output_values[] = {
+    { "auto",       N_("Auto") },
+    { "always",     N_("Always HDR") },
+    { "never",      N_("Always SDR") },
+    { "generate",   N_("Generate HDR from SDR") },
+};
+
+static void CreateChoiceVar( vout_thread_t *p_vout, const char *psz_var,
+                             const char *psz_text,
+                             const struct vout_choice *choices, size_t count )
+{
+    var_Create( p_vout, psz_var, VLC_VAR_STRING | VLC_VAR_ISCOMMAND |
+                VLC_VAR_DOINHERIT );
+    var_Change( p_vout, psz_var, VLC_VAR_SETTEXT, psz_text );
+    for( size_t i = 0; i < count; i++ )
+    {
+        vlc_value_t val = { .psz_string = (char *)choices[i].psz_value };
+        var_Change( p_vout, psz_var, VLC_VAR_ADDCHOICE, val,
+                    vlc_gettext( choices[i].psz_label ) );
+    }
+}
 
 static void AddCustomRatios( vout_thread_t *p_vout, const char *psz_var,
                              char *psz_list )
@@ -303,6 +337,15 @@ void vout_CreateVars( vout_thread_t *p_vout )
                     p_fit_values[i].psz_label );
     }
 
+    /* The display module watches these and applies changes while playing */
+    CreateChoiceVar( p_vout, "dolby-vision", _("Dolby Vision"),
+                     p_dolby_vision_values, ARRAY_SIZE(p_dolby_vision_values) );
+    CreateChoiceVar( p_vout, "hdr-output", _("HDR output"),
+                     p_hdr_output_values, ARRAY_SIZE(p_hdr_output_values) );
+
+    /* Text that the display module wants to tell the user */
+    var_Create( p_vout, "display-notice", VLC_VAR_STRING );
+
     /* Add a variable to indicate if the window should be on top of others */
     var_Create( p_vout, "video-on-top", VLC_VAR_BOOL | VLC_VAR_DOINHERIT
                 | VLC_VAR_ISCOMMAND );
@@ -389,6 +432,7 @@ void vout_IntfInit( vout_thread_t *p_vout )
     var_AddCallback( p_vout, "override-projection", OverrideProjectionCallback, NULL );
     var_AddCallback( p_vout, "projection-mode", ChangeProjectionCallback, NULL );
     var_AddCallback(p_vout, "video-stereo-mode", Stereo3DCallback, NULL);
+    var_AddCallback(p_vout, "display-notice", DisplayNoticeCallback, NULL);
 }
 
 void vout_IntfReinit( vout_thread_t *p_vout )
@@ -432,6 +476,7 @@ void vout_IntfDeinit(vlc_object_t *obj)
     var_DelCallback(obj, "override-projection", OverrideProjectionCallback, NULL);
     var_DelCallback(obj, "projection-mode", ChangeProjectionCallback, NULL);
     var_DelCallback(obj, "video-stereo-mode", Stereo3DCallback, NULL);
+    var_DelCallback(obj, "display-notice", DisplayNoticeCallback, NULL);
 }
 
 /*****************************************************************************
@@ -835,5 +880,18 @@ static int ViewpointCallback( vlc_object_t *p_this, char const *psz_cmd,
 
     if( newval.p_address != NULL )
         vout_ChangeViewpoint(p_vout, newval.p_address);
+    return VLC_SUCCESS;
+}
+
+static int DisplayNoticeCallback(vlc_object_t *object, char const *cmd,
+                                 vlc_value_t oldval, vlc_value_t newval, void *data)
+{
+    vout_thread_t *vout = (vout_thread_t *)object;
+    VLC_UNUSED(cmd); VLC_UNUSED(oldval); VLC_UNUSED(data);
+
+    if (newval.psz_string != NULL && *newval.psz_string != '\0')
+        vout_OSDText(vout, VOUT_SPU_CHANNEL_OSD,
+                     SUBPICTURE_ALIGN_TOP | SUBPICTURE_ALIGN_RIGHT,
+                     VLC_TICK_FROM_SEC(4), newval.psz_string);
     return VLC_SUCCESS;
 }

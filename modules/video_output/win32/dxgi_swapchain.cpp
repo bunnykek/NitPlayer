@@ -138,6 +138,35 @@ static bool canHandleConversion(const dxgi_color_space *src, const dxgi_color_sp
     return false; /* let Windows do the rest */
 }
 
+/* What a swapchain says about its output is as old as its factory. Look the
+ * monitor up again to notice when the user turned HDR on or off since. */
+static HRESULT GetCurrentOutputDesc(IDXGIOutput *output, DXGI_OUTPUT_DESC1 &desc)
+{
+    DXGI_OUTPUT_DESC old_desc;
+    HRESULT hr = output->GetDesc(&old_desc);
+    if (FAILED(hr))
+        return hr;
+
+    ComPtr<IDXGIFactory1> factory;
+    hr = CreateDXGIFactory1(IID_GRAPHICS_PPV_ARGS(factory.GetAddressOf()));
+    if (FAILED(hr))
+        return hr;
+
+    ComPtr<IDXGIAdapter> adapter;
+    for (UINT a = 0; SUCCEEDED(factory->EnumAdapters(a, adapter.ReleaseAndGetAddressOf())); a++)
+    {
+        ComPtr<IDXGIOutput> candidate;
+        for (UINT o = 0; SUCCEEDED(adapter->EnumOutputs(o, candidate.ReleaseAndGetAddressOf())); o++)
+        {
+            ComPtr<IDXGIOutput6> output6;
+            if (SUCCEEDED(candidate.As(&output6)) && SUCCEEDED(output6->GetDesc1(&desc)) &&
+                desc.Monitor == old_desc.Monitor)
+                return S_OK;
+        }
+    }
+    return DXGI_ERROR_NOT_FOUND;
+}
+
 void DXGI_SelectSwapchainColorspace(dxgi_swapchain *display, const libvlc_video_render_cfg_t *cfg, bool match_display)
 {
     HRESULT hr;
@@ -190,11 +219,9 @@ void DXGI_SelectSwapchainColorspace(dxgi_swapchain *display, const libvlc_video_
     if (match_display)
     if (SUCCEEDED(display->dxgiswapChain->GetContainingOutput(&dxgiOutput)))
     {
-        ComPtr<IDXGIOutput6> dxgiOutput6;
-        if (SUCCEEDED(dxgiOutput.As(&dxgiOutput6)))
         {
             DXGI_OUTPUT_DESC1 desc1;
-            if (SUCCEEDED(dxgiOutput6->GetDesc1(&desc1 )))
+            if (SUCCEEDED(GetCurrentOutputDesc(dxgiOutput.Get(), desc1)))
             {
                 const dxgi_color_space *csp = NULL;
                 for (int i=0; color_spaces[i].name; ++i)

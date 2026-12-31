@@ -145,6 +145,14 @@ void D3D11_LocalSwapchainCleanupDevice( void *opaque )
     delete display;
 }
 
+void D3D11_LocalSwapchainReset( void *opaque, bool match_display )
+{
+    d3d11_local_swapchain *display = static_cast<d3d11_local_swapchain *>(opaque);
+    display->match_display = match_display;
+    for ( auto &view : display->swapchainTargetView )
+        view.Reset();
+}
+
 bool D3D11_LocalSwapchainUpdateOutput( void *opaque, const libvlc_video_render_cfg_t *cfg, libvlc_video_output_cfg_t *out )
 {
     d3d11_local_swapchain *display = static_cast<d3d11_local_swapchain *>(opaque);

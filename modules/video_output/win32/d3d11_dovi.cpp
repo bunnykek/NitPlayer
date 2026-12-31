@@ -27,6 +27,10 @@
 #include <memory>
 #include <new>
 
+#ifdef __SSE2__
+# include <emmintrin.h>
+#endif
+
 using Microsoft::WRL::ComPtr;
 
 struct d3d11_dovi
@@ -134,7 +138,7 @@ static HRESULT CreateTextures(d3d11_dovi *dv)
     if (FAILED(hr))
         return hr;
 
-    if (dv->input_chroma == VLC_CODEC_P010)
+    if (dv->input_chroma != VLC_CODEC_D3D11_OPAQUE_10B)
     {
         desc.Format = DXGI_FORMAT_P010;
         desc.Usage = D3D11_USAGE_STAGING;
@@ -193,11 +197,12 @@ d3d11_dovi *D3D11_DoviCreate(vlc_object_t *obj, d3d11_device_t *d3d_dev, const v
     switch (in->i_chroma)
     {
         case VLC_CODEC_D3D11_OPAQUE_10B:
-            chroma = in->i_chroma;
-            break;
         case VLC_CODEC_P010:
         case VLC_CODEC_I420_10L:
-            chroma = VLC_CODEC_P010; // what can be uploaded
+            chroma = in->i_chroma;
+            break;
+        case VLC_CODEC_NVDEC_OPAQUE_10B:
+            chroma = VLC_CODEC_P010;
             break;
         default:
             msg_Dbg(obj, "Dolby Vision is not supported with %4.4s pictures",
@@ -311,12 +316,60 @@ static void CopyPlane(uint8_t *dst, size_t dst_pitch, const plane_t &src, size_t
         memcpy(dst + y * dst_pitch, src.p_pixels + y * src.i_pitch, width);
 }
 
+/* Copy I420 with ten bits at the bottom of sixteen to P010, which has them at
+ * the top and interleaves the chroma. */
+static void CopyPlanar(uint8_t *dst_y, uint8_t *dst_uv, size_t dst_pitch,
+                       const picture_t *picture, size_t width, size_t height)
+{
+    const plane_t &py = picture->p[Y_PLANE], &pu = picture->p[U_PLANE], &pv = picture->p[V_PLANE];
+
+    width = __MIN(width, (size_t)py.i_pitch / 2);
+    height = __MIN(height, (size_t)py.i_lines);
+    for (size_t y = 0; y < height; y++)
+    {
+        auto *dst = reinterpret_cast<uint16_t *>(dst_y + y * dst_pitch);
+        auto *src = reinterpret_cast<const uint16_t *>(py.p_pixels + y * py.i_pitch);
+        size_t x = 0;
+#ifdef __SSE2__
+        for (; x + 8 <= width; x += 8)
+            _mm_storeu_si128(reinterpret_cast<__m128i *>(dst + x),
+                _mm_slli_epi16(_mm_loadu_si128(reinterpret_cast<const __m128i *>(src + x)), 6));
+#endif
+        for (; x < width; x++)
+            dst[x] = src[x] << 6;
+    }
+
+    width = __MIN(width / 2, (size_t)__MIN(pu.i_pitch, pv.i_pitch) / 2);
+    height = __MIN(height / 2, (size_t)__MIN(pu.i_lines, pv.i_lines));
+    for (size_t y = 0; y < height; y++)
+    {
+        auto *dst = reinterpret_cast<uint16_t *>(dst_uv + y * dst_pitch);
+        auto *u = reinterpret_cast<const uint16_t *>(pu.p_pixels + y * pu.i_pitch);
+        auto *v = reinterpret_cast<const uint16_t *>(pv.p_pixels + y * pv.i_pitch);
+        size_t x = 0;
+#ifdef __SSE2__
+        for (; x + 8 <= width; x += 8)
+        {
+            const __m128i us = _mm_slli_epi16(_mm_loadu_si128(reinterpret_cast<const __m128i *>(u + x)), 6);
+            const __m128i vs = _mm_slli_epi16(_mm_loadu_si128(reinterpret_cast<const __m128i *>(v + x)), 6);
+            _mm_storeu_si128(reinterpret_cast<__m128i *>(dst + 2 * x), _mm_unpacklo_epi16(us, vs));
+            _mm_storeu_si128(reinterpret_cast<__m128i *>(dst + 2 * x + 8), _mm_unpackhi_epi16(us, vs));
+        }
+#endif
+        for (; x < width; x++)
+        {
+            dst[2 * x] = u[x] << 6;
+            dst[2 * x + 1] = v[x] << 6;
+        }
+    }
+}
+
 /* Fill the input texture with a picture. */
 static HRESULT CopyInput(d3d11_dovi *dv, picture_t *picture)
 {
     ID3D11DeviceContext *context = dv->d3d_dev->d3dcontext;
 
-    if (dv->input_chroma != VLC_CODEC_P010)
+    if (dv->input_chroma == VLC_CODEC_D3D11_OPAQUE_10B)
     {
         // Decoder surfaces are padded and may not be readable by shaders.
         picture_sys_d3d11_t *src = ActiveD3D11PictureSys(picture);
@@ -336,9 +389,14 @@ static HRESULT CopyInput(d3d11_dovi *dv, picture_t *picture)
     if (FAILED(hr))
         return hr;
     auto *dst = static_cast<uint8_t *>(mapped.pData);
-    CopyPlane(dst, mapped.RowPitch, picture->p[0], dv->width * 2, dv->height);
-    CopyPlane(dst + (size_t)mapped.RowPitch * dv->height, mapped.RowPitch,
-              picture->p[1], dv->width * 2, dv->height / 2);
+    uint8_t *dst_uv = dst + (size_t)mapped.RowPitch * dv->height;
+    if (dv->input_chroma == VLC_CODEC_P010)
+    {
+        CopyPlane(dst, mapped.RowPitch, picture->p[0], dv->width * 2, dv->height);
+        CopyPlane(dst_uv, mapped.RowPitch, picture->p[1], dv->width * 2, dv->height / 2);
+    }
+    else
+        CopyPlanar(dst, dst_uv, mapped.RowPitch, picture, dv->width, dv->height);
     context->Unmap(upload, 0);
     context->CopyResource(dv->input_texture.Get(), upload);
     return S_OK;

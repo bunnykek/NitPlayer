@@ -79,22 +79,13 @@ static const char *const ppsz_upscale_mode_text[] = {
     N_("Linear Sampler"), N_("Point Sampler"), N_("Video Processor"), N_("Super Resolution") };
 
 #define HDR_MODE_TEXT N_("HDR Output Mode")
-#define HDR_MODE_LONGTEXT N_("Use HDR output even if the source is SDR.")
+#define HDR_MODE_LONGTEXT N_("Use HDR output even if the source is SDR. " \
+    "Only used when the general HDR output option is automatic.")
 
 static const char *const ppsz_hdr_mode[] = {
     "auto", "never", "always", "generate" };
 static const char *const ppsz_hdr_mode_text[] = {
     N_("Auto"), N_("Never out HDR"), N_("Always output HDR"), N_("Generate HDR from SDR") };
-
-#define DOVI_TEXT N_("Dolby Vision")
-#define DOVI_LONGTEXT N_("What processes Dolby Vision video. The automatic mode " \
-    "uses the Dolby Vision Extensions installed in Windows when they are " \
-    "available, and libplacebo otherwise.")
-
-static const char *const ppsz_dovi_mode[] = {
-    "auto", "dolby", "libplacebo", "off" };
-static const char *const ppsz_dovi_mode_text[] = {
-    N_("Auto"), N_("Dolby extension"), N_("libplacebo"), N_("Off") };
 
 vlc_module_begin ()
     set_shortname("Direct3D11")
@@ -109,9 +100,6 @@ vlc_module_begin ()
 
     add_string("d3d11-hdr-mode", "auto", HDR_MODE_TEXT, HDR_MODE_LONGTEXT)
         change_string_list(ppsz_hdr_mode, ppsz_hdr_mode_text)
-
-    add_string("d3d11-dolby-vision", "auto", DOVI_TEXT, DOVI_LONGTEXT)
-        change_string_list(ppsz_dovi_mode, ppsz_dovi_mode_text)
 
     add_shortcut("direct3d11")
     set_callback_display(OpenDisplay, 300)
@@ -191,13 +179,25 @@ typedef struct vout_display_sys_t
     d3d11_scaler             *scaleProc = nullptr;
     vout_display_place_t     scalePlace;
 
-    // HDR mode
+    // What the user selected, may change while playing
+    enum d3d11_hdr           hdrChoice = hdr_Auto;
+    enum d3d11_dovi_choice   doviChoice = dovi_Auto;
+
+    // What the display gets, may change while playing
+    vlc_fourcc_t             input_chroma = 0;
+    vlc_video_context        *vctx = nullptr;
+
+    d3d11_monitor_watch      monitor;
+    vlc_tick_t               next_monitor_check = 0;
+    bool                     broken = false; // could not apply a change
+    const char               *notice = nullptr; // to show to the user
+
+    // HDR mode in use
     enum d3d11_hdr           hdrMode = hdr_Auto;
     d3d11_tonemapper         *tonemapProc = nullptr;
 
     // Dolby Vision
     d3d11_dovi               *doviProc = nullptr;
-    d3d11_monitor_watch      monitor;
     ComPtr<ID3D11BlendState> opaqueBlend; // ignores the alpha of the effect
 } vout_display_sys_t;
 
@@ -211,6 +211,10 @@ static int SetupOutputFormat(vout_display_t *, video_format_t *, vlc_video_conte
 static int  Direct3D11CreateFormatResources (vout_display_t *, const video_format_t *);
 static int  Direct3D11CreateGenericResources(vout_display_t *);
 static void Direct3D11DestroyResources(vout_display_t *);
+
+static int  CreateRegionShader(vout_display_t *);
+static void SetInput(vout_display_sys_t *, vlc_fourcc_t, vlc_video_context *);
+static void SetupPicture(vout_display_t *, const video_format_t *);
 
 static void Direct3D11DeleteRegions(int, picture_t **);
 static int Direct3D11MapSubpicture(vout_display_t *, int *, picture_t ***, const vlc_render_subpicture *);
@@ -578,6 +582,8 @@ static int UpdateFormat(vout_display_t *vd, const video_format_t *fmtp, vlc_vide
     if (err != VLC_SUCCESS)
         goto error;
 
+    SetInput(sys, fmt.i_chroma, vctx);
+
     video_format_Clean(&fmt);
     return VLC_SUCCESS;
 
@@ -628,23 +634,183 @@ static d3d11_dovi_choice DoviChoiceFromString(vlc_logger *logger, const char *mo
     return dovi_Auto;
 }
 
-static void InitDolbyVision(vout_display_t *vd)
+static enum d3d11_hdr ReadHdrChoice(vout_display_t *vd)
 {
-    vout_display_sys_t *sys = static_cast<vout_display_sys_t *>(vd->sys);
-    if (vd->source->dovi.version_major == 0)
-        return;
+    char *mode = var_InheritString(vd, "hdr-output");
+    if (mode == nullptr || strcmp(mode, "auto") == 0)
+    {
+        free(mode);
+        mode = var_InheritString(vd, "d3d11-hdr-mode");
+    }
+    const auto choice = mode ? HdrModeFromString(vlc_object_logger(vd), mode) : hdr_Auto;
+    free(mode);
+    return choice;
+}
 
-    char *mode = var_InheritString(vd, "d3d11-dolby-vision");
+static d3d11_dovi_choice ReadDoviChoice(vout_display_t *vd)
+{
+    char *mode = var_InheritString(vd, "dolby-vision");
     const auto choice = DoviChoiceFromString(vlc_object_logger(vd), mode);
     free(mode);
+    return choice;
+}
 
-    sys->monitor.Update(vd->cfg->window);
-    const bool hdr = sys->hdrMode == hdr_Always ||
-                     (sys->hdrMode != hdr_Never && sys->monitor.Get().hdr);
-    sys->doviProc = D3D11_DoviCreate(VLC_OBJECT(vd), sys->d3d_dev, vd->source,
-                                     sys->monitor.Get(), hdr, choice);
-    if (sys->doviProc != nullptr && sys->hdrMode == hdr_Fake)
+/* Create what processes pictures before they are drawn. */
+static void InitProcessors(vout_display_t *vd)
+{
+    vout_display_sys_t *sys = static_cast<vout_display_sys_t *>(vd->sys);
+    sys->hdrMode = sys->hdrChoice;
+
+    if (vd->source->dovi.version_major != 0 && sys->doviChoice != dovi_Off)
+    {
+        video_format_t in = *vd->source;
+        if (sys->input_chroma != 0)
+            in.i_chroma = sys->input_chroma;
+        const bool hdr = sys->hdrMode == hdr_Always ||
+                         (sys->hdrMode != hdr_Never && sys->monitor.Get().hdr);
+        sys->doviProc = D3D11_DoviCreate(VLC_OBJECT(vd), sys->d3d_dev, &in,
+                                         sys->monitor.Get(), hdr, sys->doviChoice);
+        if (sys->doviProc == nullptr)
+            sys->notice = _("This Dolby Vision video can't be processed");
+        else if (sys->doviChoice == dovi_Effect && !D3D11_DoviUsesEffect(sys->doviProc))
+            sys->notice = _("The Dolby extension can't play this video, using libplacebo");
+    }
+
+    if (sys->doviProc == nullptr)
+    {
+        InitTonemapProcessor(vd, vd->source);
+        if (sys->hdrChoice == hdr_Fake && sys->hdrMode != hdr_Fake &&
+            vd->source->transfer != TRANSFER_FUNC_SMPTE_ST2084 &&
+            vd->source->transfer != TRANSFER_FUNC_HLG)
+            sys->notice = _("HDR can't be generated with this display or graphics card");
+    }
+    else if (sys->hdrMode == hdr_Fake)
         sys->hdrMode = hdr_Auto; // the source is HDR already
+}
+
+static void DestroyProcessors(vout_display_t *vd)
+{
+    vout_display_sys_t *sys = static_cast<vout_display_sys_t *>(vd->sys);
+    if (sys->doviProc != nullptr)
+    {
+        D3D11_DoviDestroy(sys->doviProc);
+        sys->doviProc = nullptr;
+    }
+    if (sys->tonemapProc != NULL)
+    {
+        D3D11_TonemapperDestroy(sys->tonemapProc);
+        sys->tonemapProc = NULL;
+    }
+    if (sys->scaleProc != nullptr)
+    {
+        D3D11_UpscalerDestroy(sys->scaleProc);
+        sys->scaleProc = nullptr;
+    }
+}
+
+static bool MatchesDisplay(const vout_display_sys_t *sys)
+{
+    return sys->hdrMode != hdr_Never && sys->hdrMode != hdr_Always;
+}
+
+static void SetInput(vout_display_sys_t *sys, vlc_fourcc_t chroma, vlc_video_context *vctx)
+{
+    if (vctx != nullptr)
+        vlc_video_context_Hold(vctx);
+    if (sys->vctx != nullptr)
+        vlc_video_context_Release(sys->vctx);
+    sys->vctx = vctx;
+    sys->input_chroma = chroma;
+}
+
+/* Apply changes of the options or of the monitor to a display in use. */
+static int Rebuild(vout_display_t *vd)
+{
+    vout_display_sys_t *sys = static_cast<vout_display_sys_t *>(vd->sys);
+
+    DestroyProcessors(vd);
+    sys->old_feature = {};
+    ReleaseD3D11PictureSys(&sys->stagingSys);
+    sys->stagingSys = {};
+    // subtitles are drawn for the format of the display, too
+    Direct3D11DeleteRegions(sys->d3dregion_count, sys->d3dregions);
+    sys->d3dregion_count = 0;
+    sys->d3dregions = nullptr;
+
+    InitProcessors(vd);
+
+    video_format_t fmt = *vd->source;
+    fmt.i_chroma = sys->input_chroma;
+    sys->picQuad.quad_fmt = fmt;
+    int err = SetupOutputFormat(vd, &fmt, sys->vctx, &sys->picQuad.quad_fmt);
+    if (err != VLC_SUCCESS)
+        return err;
+    if (fmt.i_chroma != sys->input_chroma)
+    {
+        msg_Err(vd, "the display would need %4.4s pictures rather than %4.4s",
+                (const char *)&fmt.i_chroma, (const char *)&sys->input_chroma);
+        return VLC_EGENERIC;
+    }
+    SetupPicture(vd, &fmt);
+
+#if WINAPI_FAMILY_PARTITION(WINAPI_PARTITION_DESKTOP)
+    if (sys->swapCb == D3D11_LocalSwapchainSwap)
+        D3D11_LocalSwapchainReset(sys->outside_opaque, MatchesDisplay(sys));
+#endif // WINAPI_PARTITION_DESKTOP
+    sys->display.pixelFormat = nullptr; // so that everything gets updated
+    err = UpdateDisplayFormat(vd, &sys->picQuad.quad_fmt);
+    if (err == VLC_SUCCESS)
+        err = CreateRegionShader(vd);
+    if (err == VLC_SUCCESS)
+        err = UpdateSource(vd, true);
+    return err;
+}
+
+/* Follow the options and the monitor. */
+static void ApplyChanges(vout_display_t *vd)
+{
+    vout_display_sys_t *sys = static_cast<vout_display_sys_t *>(vd->sys);
+    const bool dovi = vd->source->dovi.version_major != 0;
+    bool changed = false;
+
+    const auto hdr = ReadHdrChoice(vd);
+    changed |= hdr != sys->hdrChoice;
+    sys->hdrChoice = hdr;
+
+    const auto choice = ReadDoviChoice(vd);
+    changed |= dovi && choice != sys->doviChoice;
+    sys->doviChoice = choice;
+
+    const vlc_tick_t now = vlc_tick_now();
+    if (now >= sys->next_monitor_check)
+    {
+        sys->next_monitor_check = now + VLC_TICK_FROM_SEC(1);
+        const d3d11_monitor_state old = sys->monitor.Get();
+        if (sys->monitor.Update(vd->cfg->window))
+            changed |= sys->doviProc != nullptr || old.hdr != sys->monitor.Get().hdr;
+    }
+
+    if (!changed)
+        return;
+    msg_Dbg(vd, "the options or the monitor changed, updating the output");
+    sys->broken = Rebuild(vd) != VLC_SUCCESS;
+    if (sys->broken)
+        msg_Err(vd, "failed to apply the change");
+}
+
+/* Tell the user something on top of the video. */
+static void ShowNotice(vout_display_t *vd)
+{
+    vout_display_sys_t *sys = static_cast<vout_display_sys_t *>(vd->sys);
+    if (likely(sys->notice == nullptr))
+        return;
+    for (vlc_object_t *obj = vlc_object_parent(vd); obj != nullptr; obj = vlc_object_parent(obj))
+        if (var_Type(obj, "display-notice") != 0)
+        {
+            var_SetString(obj, "display-notice", sys->notice);
+            break;
+        }
+    sys->notice = nullptr;
 }
 
 static int OpenGeneric(vout_display_t *vd,
@@ -655,9 +821,10 @@ static int OpenGeneric(vout_display_t *vd,
         return VLC_ENOMEM;
     vd->sys = sys;
 
-    char *psz_hdr = var_InheritString(vd, "d3d11-hdr-mode");
-    sys->hdrMode = HdrModeFromString(vlc_object_logger(vd), psz_hdr);
-    free(psz_hdr);
+    sys->hdrChoice = ReadHdrChoice(vd);
+    sys->doviChoice = ReadDoviChoice(vd);
+    sys->monitor.Update(vd->cfg->window);
+    sys->next_monitor_check = vlc_tick_now() + VLC_TICK_FROM_SEC(1);
 
     d3d11_decoder_device_t *dev_sys = NULL;
 
@@ -682,9 +849,7 @@ static int OpenGeneric(vout_display_t *vd,
     sys->d3d_dev = &dev_sys->d3d_dev;
     sys->projection_mode = vd->cfg->projection;
 
-    InitDolbyVision(vd);
-    if (sys->doviProc == nullptr)
-        InitTonemapProcessor(vd, vd->source);
+    InitProcessors(vd);
 
     if ( sys->swapCb == NULL || sys->startEndRenderingCb == NULL || sys->updateOutputCb == NULL )
     {
@@ -711,7 +876,7 @@ static int OpenGeneric(vout_display_t *vd,
             goto error;
 
         sys->outside_opaque = D3D11_CreateLocalSwapchain(VLC_OBJECT(vd), sys->d3d_dev, swap,
-                                                         sys->hdrMode != hdr_Never && sys->hdrMode != hdr_Always);
+                                                         MatchesDisplay(sys));
         if (unlikely(sys->outside_opaque == NULL))
         {
             DXGI_LocalSwapchainCleanupDevice(swap);
@@ -1163,7 +1328,8 @@ static void Prepare(vout_display_t *vd, picture_t *picture,
     vout_display_sys_t *sys = static_cast<vout_display_sys_t *>(vd->sys);
 
     d3d11_device_lock( sys->d3d_dev );
-    if ( sys->startEndRenderingCb( sys->outside_opaque, true ))
+    ApplyChanges(vd);
+    if ( !sys->broken && sys->startEndRenderingCb( sys->outside_opaque, true ))
     {
         // describes the source, not what the Dolby Vision effect made of it
         if ( sys->sendMetadataCb && picture->format.mastering.max_luminance &&
@@ -1191,6 +1357,7 @@ static void Prepare(vout_display_t *vd, picture_t *picture,
         sys->startEndRenderingCb( sys->outside_opaque, false );
     }
     d3d11_device_unlock( sys->d3d_dev );
+    ShowNotice(vd);
 }
 
 static void Display(vout_display_t *vd, picture_t *picture)
@@ -1268,6 +1435,54 @@ static void InitScaleProcessor(vout_display_t *vd)
     msg_Dbg(vd, "Using %s scaler", ppsz_upscale_mode_text[sys->upscaleMode]);
 }
 
+/* Describe the pictures to draw, once SetupOutputFormat() selected a format. */
+static void SetupPicture(vout_display_t *vd, const video_format_t *fmt)
+{
+    vout_display_sys_t *sys = static_cast<vout_display_sys_t *>(vd->sys);
+
+    if (!is_d3d11_opaque(fmt->i_chroma))
+    {
+        sys->picQuad.quad_fmt.i_chroma = sys->picQuad.generic.textureFormat->fourcc;
+    }
+
+    /* adjust the decoder sizes to have proper padding */
+    if ( sys->picQuad.generic.textureFormat->heightDenominator != 1 ||
+         sys->picQuad.generic.textureFormat->widthDenominator != 1 )
+    {
+        sys->picQuad.quad_fmt.i_width  = (sys->picQuad.quad_fmt.i_width  + 0x01) & ~0x01;
+        sys->picQuad.quad_fmt.i_height = (sys->picQuad.quad_fmt.i_height + 0x01) & ~0x01;
+    }
+    sys->picQuad.generic.i_width  = sys->picQuad.quad_fmt.i_width;
+    sys->picQuad.generic.i_height = sys->picQuad.quad_fmt.i_height;
+
+    char *psz_upscale = var_InheritString(vd, "d3d11-upscale-mode");
+    if (strcmp("linear", psz_upscale) == 0)
+        sys->upscaleMode = upscale_LinearSampler;
+    else if (strcmp("point", psz_upscale) == 0)
+        sys->upscaleMode = upscale_PointSampler;
+    else if (strcmp("processor", psz_upscale) == 0)
+        sys->upscaleMode = upscale_VideoProcessor;
+    else if (strcmp("super", psz_upscale) == 0)
+        sys->upscaleMode = upscale_SuperResolution;
+    else
+    {
+        msg_Warn(vd, "unknown upscale mode %s, using linear sampler", psz_upscale);
+        sys->upscaleMode = upscale_LinearSampler;
+    }
+    free(psz_upscale);
+
+    if (sys->doviProc != nullptr && sys->upscaleMode != upscale_PointSampler)
+        sys->upscaleMode = upscale_LinearSampler; // the others read decoder surfaces
+
+    InitScaleProcessor(vd);
+
+    sys->scalePlace.x = 0;
+    sys->scalePlace.y = 0;
+    sys->scalePlace.width = vd->cfg->display.width;
+    sys->scalePlace.height = vd->cfg->display.height;
+    sys->place_changed = true;
+}
+
 static int Direct3D11Open(vout_display_t *vd, video_format_t *fmtp, vlc_video_context *vctx)
 {
     vout_display_sys_t *sys = static_cast<vout_display_sys_t *>(vd->sys);
@@ -1311,47 +1526,7 @@ static int Direct3D11Open(vout_display_t *vd, video_format_t *fmtp, vlc_video_co
         }
     }
 
-    if (!is_d3d11_opaque(fmt.i_chroma))
-    {
-        sys->picQuad.quad_fmt.i_chroma = sys->picQuad.generic.textureFormat->fourcc;
-    }
-
-    /* adjust the decoder sizes to have proper padding */
-    if ( sys->picQuad.generic.textureFormat->heightDenominator != 1 ||
-         sys->picQuad.generic.textureFormat->widthDenominator != 1 )
-    {
-        sys->picQuad.quad_fmt.i_width  = (sys->picQuad.quad_fmt.i_width  + 0x01) & ~0x01;
-        sys->picQuad.quad_fmt.i_height = (sys->picQuad.quad_fmt.i_height + 0x01) & ~0x01;
-    }
-    sys->picQuad.generic.i_width  = sys->picQuad.quad_fmt.i_width;
-    sys->picQuad.generic.i_height = sys->picQuad.quad_fmt.i_height;
-
-    char *psz_upscale = var_InheritString(vd, "d3d11-upscale-mode");
-    if (strcmp("linear", psz_upscale) == 0)
-        sys->upscaleMode = upscale_LinearSampler;
-    else if (strcmp("point", psz_upscale) == 0)
-        sys->upscaleMode = upscale_PointSampler;
-    else if (strcmp("processor", psz_upscale) == 0)
-        sys->upscaleMode = upscale_VideoProcessor;
-    else if (strcmp("super", psz_upscale) == 0)
-        sys->upscaleMode = upscale_SuperResolution;
-    else
-    {
-        msg_Warn(vd, "unknown upscale mode %s, using linear sampler", psz_upscale);
-        sys->upscaleMode = upscale_LinearSampler;
-    }
-    free(psz_upscale);
-
-    if (sys->doviProc != nullptr && sys->upscaleMode != upscale_PointSampler)
-        sys->upscaleMode = upscale_LinearSampler; // the others read decoder surfaces
-
-    InitScaleProcessor(vd);
-
-    sys->scalePlace.x = 0;
-    sys->scalePlace.y = 0;
-    sys->scalePlace.width = vd->cfg->display.width;
-    sys->scalePlace.height = vd->cfg->display.height;
-    sys->place_changed = true;
+    SetupPicture(vd, &fmt);
 
     err = UpdateDisplayFormat(vd, &sys->picQuad.quad_fmt);
     if (err != VLC_SUCCESS) {
@@ -1370,6 +1545,8 @@ static int Direct3D11Open(vout_display_t *vd, video_format_t *fmtp, vlc_video_co
 #endif // WINAPI_PARTITION_DESKTOP
         return VLC_EGENERIC;
     }
+
+    SetInput(sys, fmt.i_chroma, vctx);
 
     video_format_Clean(fmtp);
     *fmtp = fmt;
@@ -1643,6 +1820,7 @@ static void Direct3D11Close(vout_display_t *vd)
     vout_display_sys_t *sys = static_cast<vout_display_sys_t *>(vd->sys);
 
     Direct3D11DestroyResources(vd);
+    SetInput(sys, 0, nullptr);
 
 #if WINAPI_FAMILY_PARTITION(WINAPI_PARTITION_DESKTOP)
     if ( sys->swapCb == D3D11_LocalSwapchainSwap && sys->outside_opaque )
@@ -1730,6 +1908,33 @@ static int Direct3D11CreateFormatResources(vout_display_t *vd, const video_forma
     return UpdateStaging(vd, fmt);
 }
 
+/* Subtitles and OSD */
+static int CreateRegionShader(vout_display_t *vd)
+{
+    vout_display_sys_t *sys = static_cast<vout_display_sys_t *>(vd->sys);
+    if (sys->regionQuad.generic.textureFormat == NULL)
+        return VLC_SUCCESS;
+
+    HRESULT hr;
+    d3d_shader_blob pPSBlob[DXGI_MAX_RENDER_TARGET] = { };
+    hr = D3D11_CompilePixelShaderBlob(vd, sys->d3d_dev,
+                                  &sys->display, TRANSFER_FUNC_SRGB, true,
+                                  &sys->regionQuad, pPSBlob);
+    if (FAILED(hr))
+    {
+        msg_Err(vd, "Failed to create the SPU pixel shader. (hr=0x%lX)", hr);
+        return VLC_EGENERIC;
+    }
+    hr = D3D11_SetQuadPixelShader(VLC_OBJECT(vd), sys->d3d_dev, true,
+                                  &sys->regionQuad, pPSBlob);
+    if (FAILED(hr))
+    {
+        msg_Err(vd, "Failed to create the SPU pixel shader. (hr=0x%lX)", hr);
+        return VLC_EGENERIC;
+    }
+    return VLC_SUCCESS;
+}
+
 static int Direct3D11CreateGenericResources(vout_display_t *vd)
 {
     vout_display_sys_t *sys = static_cast<vout_display_sys_t *>(vd->sys);
@@ -1761,16 +1966,13 @@ static int Direct3D11CreateGenericResources(vout_display_t *vd)
     }
     sys->d3d_dev->d3dcontext->OMSetBlendState(pSpuBlendState.Get(), NULL, 0xFFFFFFFF);
 
-    if (sys->doviProc != nullptr)
-    {
-        D3D11_BLEND_DESC opaqueDesc = { };
-        opaqueDesc.RenderTarget[0].RenderTargetWriteMask =
-            D3D11_COLOR_WRITE_ENABLE_RED | D3D11_COLOR_WRITE_ENABLE_GREEN | D3D11_COLOR_WRITE_ENABLE_BLUE;
-        hr = sys->d3d_dev->d3ddevice->CreateBlendState(&opaqueDesc, &sys->opaqueBlend);
-        if (FAILED(hr)) {
-            msg_Err(vd, "Could not create the opaque blend state. (hr=0x%lX)", hr);
-            return VLC_EGENERIC;
-        }
+    D3D11_BLEND_DESC opaqueDesc = { };
+    opaqueDesc.RenderTarget[0].RenderTargetWriteMask =
+        D3D11_COLOR_WRITE_ENABLE_RED | D3D11_COLOR_WRITE_ENABLE_GREEN | D3D11_COLOR_WRITE_ENABLE_BLUE;
+    hr = sys->d3d_dev->d3ddevice->CreateBlendState(&opaqueDesc, &sys->opaqueBlend);
+    if (FAILED(hr)) {
+        msg_Err(vd, "Could not create the opaque blend state. (hr=0x%lX)", hr);
+        return VLC_EGENERIC;
     }
 
     /* disable depth testing as we're only doing 2D
@@ -1784,25 +1986,8 @@ static int Direct3D11CreateGenericResources(vout_display_t *vd)
     if (SUCCEEDED(hr))
         sys->d3d_dev->d3dcontext->OMSetDepthStencilState(pDepthStencilState.Get(), 0);
 
-    if (sys->regionQuad.generic.textureFormat != NULL)
-    {
-        d3d_shader_blob pPSBlob[DXGI_MAX_RENDER_TARGET] = { };
-        hr = D3D11_CompilePixelShaderBlob(vd, sys->d3d_dev,
-                                      &sys->display, TRANSFER_FUNC_SRGB, true,
-                                      &sys->regionQuad, pPSBlob);
-        if (FAILED(hr))
-        {
-            msg_Err(vd, "Failed to create the SPU pixel shader. (hr=0x%lX)", hr);
-            return VLC_EGENERIC;
-        }
-        hr = D3D11_SetQuadPixelShader(VLC_OBJECT(vd), sys->d3d_dev, true,
-                                      &sys->regionQuad, pPSBlob);
-        if (FAILED(hr))
-        {
-            msg_Err(vd, "Failed to create the SPU pixel shader. (hr=0x%lX)", hr);
-            return VLC_EGENERIC;
-        }
-    }
+    if (CreateRegionShader(vd) != VLC_SUCCESS)
+        return VLC_EGENERIC;
 
     d3d_shader_blob VSBlob = { };
     hr = D3D11_CompileVertexShaderBlob(VLC_OBJECT(vd), sys->d3d_dev, true, &VSBlob);
@@ -1852,21 +2037,7 @@ static void Direct3D11DestroyResources(vout_display_t *vd)
 {
     vout_display_sys_t *sys = static_cast<vout_display_sys_t *>(vd->sys);
 
-    if (sys->doviProc != nullptr)
-    {
-        D3D11_DoviDestroy(sys->doviProc);
-        sys->doviProc = nullptr;
-    }
-    if (sys->tonemapProc != NULL)
-    {
-        D3D11_TonemapperDestroy(sys->tonemapProc);
-        sys->tonemapProc = NULL;
-    }
-    if (sys->scaleProc != nullptr)
-    {
-        D3D11_UpscalerDestroy(sys->scaleProc);
-        sys->scaleProc = nullptr;
-    }
+    DestroyProcessors(vd);
 
     sys->picQuad.Reset();
     Direct3D11DeleteRegions(sys->d3dregion_count, sys->d3dregions);

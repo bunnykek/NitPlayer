@@ -325,6 +325,14 @@ vlc_player_vout_OSDCallback(vlc_object_t *this, const char *var,
             free(mode);
     }
 
+    else if (strcmp(var, "dolby-vision") == 0)
+        vout_osd_PrintVariableText(vout, var, VLC_VAR_STRING, newval,
+                                   _("Dolby Vision: %s"));
+
+    else if (strcmp(var, "hdr-output") == 0)
+        vout_osd_PrintVariableText(vout, var, VLC_VAR_STRING, newval,
+                                   _("HDR output: %s"));
+
     else if (strcmp(var, "sub-margin") == 0 && newval.i_int != oldval.i_int)
         vouts_osd_Message(&vout, 1, _("Subtitle position %d px"), newval.i_int);
 

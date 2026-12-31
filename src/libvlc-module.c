@@ -397,6 +397,28 @@ static const char * const ppsz_deinterlace_mode_text[] = {
     N_("Film NTSC (IVTC)")
 };
 
+#define DOLBY_VISION_TEXT N_("Dolby Vision")
+#define DOLBY_VISION_LONGTEXT N_( \
+    "What processes Dolby Vision video. The automatic mode uses the Dolby " \
+    "extension of the system when it is installed and handles the video, and " \
+    "libplacebo otherwise.")
+static const char * const ppsz_dolby_vision[] = {
+    "auto", "dolby", "libplacebo", "off"
+};
+static const char * const ppsz_dolby_vision_text[] = {
+    N_("Auto"), N_("Dolby extension"), "libplacebo", N_("Off")
+};
+
+#define HDR_OUTPUT_TEXT N_("HDR output")
+#define HDR_OUTPUT_LONGTEXT N_( \
+    "Whether to output video in HDR. The automatic mode follows the display.")
+static const char * const ppsz_hdr_output[] = {
+    "auto", "always", "never", "generate"
+};
+static const char * const ppsz_hdr_output_text[] = {
+    N_("Auto"), N_("Always HDR"), N_("Always SDR"), N_("Generate HDR from SDR")
+};
+
 #define DEINTERLACE_FILTER_TEXT N_("Deinterlace filter")
 #define DEINTERLACE_FILTER_LONGTEXT N_("Deinterlace module to use.")
 
@@ -1803,6 +1825,14 @@ vlc_module_begin ()
         change_safe()
     add_string( "deinterlace-filter", "deinterlace",
                 DEINTERLACE_FILTER_TEXT, DEINTERLACE_FILTER_LONGTEXT )
+        change_safe()
+    add_string( "dolby-vision", "auto",
+                DOLBY_VISION_TEXT, DOLBY_VISION_LONGTEXT )
+        change_string_list( ppsz_dolby_vision, ppsz_dolby_vision_text )
+        change_safe()
+    add_string( "hdr-output", "auto",
+                HDR_OUTPUT_TEXT, HDR_OUTPUT_LONGTEXT )
+        change_string_list( ppsz_hdr_output, ppsz_hdr_output_text )
         change_safe()
 
     set_subcategory( SUBCAT_VIDEO_VOUT )
