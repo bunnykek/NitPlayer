@@ -179,6 +179,8 @@ static int Help(struct cli_client *cl, const char *const *args, size_t count,
     msg_rc("%s", _("| vratio [X]  . . . . . . . set/get video aspect ratio"));
     msg_rc("%s", _("| vcrop [X]  . . . . . . . . . . .  set/get video crop"));
     msg_rc("%s", _("| vzoom [X]  . . . . . . . . . . .  set/get video zoom"));
+    msg_rc("%s", _("| vdolby [X] . . . . . . .  set/get Dolby Vision mode"));
+    msg_rc("%s", _("| vhdr [X] . . . . . . . . . . . . set/get HDR output"));
     msg_rc("%s", _("| snapshot . . . . . . . . . . . . take video snapshot"));
     msg_rc("%s", _("| record [on|off] . . . . . . . . . . toggle recording"));
     msg_rc("%s", _("| strack [X] . . . . . . . . .  set/get subtitle track"));

@@ -671,6 +671,10 @@ static int VideoConfig(struct cli_client *cl, const char *const *args,
         psz_variable = "aspect-ratio";
     else if( !strcmp( psz_cmd, "vzoom" ) )
         psz_variable = "zoom";
+    else if( !strcmp( psz_cmd, "vdolby" ) )
+        psz_variable = "dolby-vision";
+    else if( !strcmp( psz_cmd, "vhdr" ) )
+        psz_variable = "hdr-output";
     else
         /* This case can't happen */
         vlc_assert_unreachable();
@@ -1049,6 +1053,8 @@ static const struct cli_handler cmds[] =
     { "vratio", VideoConfig },
     { "vcrop", VideoConfig },
     { "vzoom", VideoConfig },
+    { "vdolby", VideoConfig },
+    { "vhdr", VideoConfig },
 
     /* audio commands */
     { "volume", Volume },
