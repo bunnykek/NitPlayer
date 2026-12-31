@@ -87,11 +87,14 @@ static const char *const ppsz_hdr_mode_text[] = {
     N_("Auto"), N_("Never out HDR"), N_("Always output HDR"), N_("Generate HDR from SDR") };
 
 #define DOVI_TEXT N_("Dolby Vision")
-#define DOVI_LONGTEXT N_("Process Dolby Vision video with the Dolby Vision " \
-    "Extensions installed in Windows, when they are available.")
+#define DOVI_LONGTEXT N_("What processes Dolby Vision video. The automatic mode " \
+    "uses the Dolby Vision Extensions installed in Windows when they are " \
+    "available, and libplacebo otherwise.")
 
-static const char *const ppsz_dovi_mode[] = { "auto", "off" };
-static const char *const ppsz_dovi_mode_text[] = { N_("Auto"), N_("Off") };
+static const char *const ppsz_dovi_mode[] = {
+    "auto", "dolby", "libplacebo", "off" };
+static const char *const ppsz_dovi_mode_text[] = {
+    N_("Auto"), N_("Dolby extension"), N_("libplacebo"), N_("Off") };
 
 vlc_module_begin ()
     set_shortname("Direct3D11")
@@ -194,6 +197,7 @@ typedef struct vout_display_sys_t
 
     // Dolby Vision
     d3d11_dovi               *doviProc = nullptr;
+    d3d11_monitor_watch      monitor;
     ComPtr<ID3D11BlendState> opaqueBlend; // ignores the alpha of the effect
 } vout_display_sys_t;
 
@@ -609,23 +613,38 @@ static constexpr const auto ops = []{
     return ops;
 }();
 
-static void InitDolbyVision(vout_display_t *vd, vlc_video_context *context)
+static d3d11_dovi_choice DoviChoiceFromString(vlc_logger *logger, const char *mode)
+{
+    if (mode == nullptr || strcmp("auto", mode) == 0)
+        return dovi_Auto;
+    if (strcmp("dolby", mode) == 0)
+        return dovi_Effect;
+    if (strcmp("libplacebo", mode) == 0)
+        return dovi_Placebo;
+    if (strcmp("off", mode) == 0)
+        return dovi_Off;
+
+    vlc_warning(logger, "unknown Dolby Vision mode %s, using auto mode", mode);
+    return dovi_Auto;
+}
+
+static void InitDolbyVision(vout_display_t *vd)
 {
     vout_display_sys_t *sys = static_cast<vout_display_sys_t *>(vd->sys);
-    if (context == nullptr || vd->source->dovi.version_major == 0)
+    if (vd->source->dovi.version_major == 0)
         return;
 
     char *mode = var_InheritString(vd, "d3d11-dolby-vision");
-    const bool enabled = mode == nullptr || strcmp(mode, "off") != 0;
+    const auto choice = DoviChoiceFromString(vlc_object_logger(vd), mode);
     free(mode);
-    if (!enabled)
-        return;
 
+    sys->monitor.Update(vd->cfg->window);
+    const bool hdr = sys->hdrMode == hdr_Always ||
+                     (sys->hdrMode != hdr_Never && sys->monitor.Get().hdr);
     sys->doviProc = D3D11_DoviCreate(VLC_OBJECT(vd), sys->d3d_dev, vd->source,
-                                     vd->cfg->window, sys->hdrMode != hdr_Never);
-    if (sys->doviProc != nullptr)
-        // the output of the effect already matches the display
-        sys->hdrMode = hdr_Auto;
+                                     sys->monitor.Get(), hdr, choice);
+    if (sys->doviProc != nullptr && sys->hdrMode == hdr_Fake)
+        sys->hdrMode = hdr_Auto; // the source is HDR already
 }
 
 static int OpenGeneric(vout_display_t *vd,
@@ -663,7 +682,7 @@ static int OpenGeneric(vout_display_t *vd,
     sys->d3d_dev = &dev_sys->d3d_dev;
     sys->projection_mode = vd->cfg->projection;
 
-    InitDolbyVision(vd, context);
+    InitDolbyVision(vd);
     if (sys->doviProc == nullptr)
         InitTonemapProcessor(vd, vd->source);
 
@@ -923,7 +942,12 @@ static void PreparePicture(vout_display_t *vd, picture_t *picture,
     VLC_UNUSED(date);
     vout_display_sys_t *sys = static_cast<vout_display_sys_t *>(vd->sys);
 
-    if (sys->picQuad.generic.textureFormat->formatTexture == DXGI_FORMAT_UNKNOWN)
+    if (sys->doviProc)
+    {
+        if (FAILED(D3D11_DoviProcess(sys->doviProc, picture)))
+            return;
+    }
+    else if (sys->picQuad.generic.textureFormat->formatTexture == DXGI_FORMAT_UNKNOWN)
     {
         D3D11_MAPPED_SUBRESOURCE mappedResource;
         int i;
@@ -989,12 +1013,7 @@ static void PreparePicture(vout_display_t *vd, picture_t *picture,
         D3D11_TEXTURE2D_DESC srcDesc;
         p_sys->texture[KNOWN_DXGI_INDEX]->GetDesc(&srcDesc);
 
-        if (sys->doviProc)
-        {
-            if (FAILED(D3D11_DoviProcess(VLC_OBJECT(vd), sys->doviProc, picture)))
-                return;
-        }
-        else if (sys->tonemapProc)
+        if (sys->tonemapProc)
         {
             if (FAILED(D3D11_TonemapperProcess(VLC_OBJECT(vd), sys->tonemapProc, p_sys)))
                 return;
@@ -1052,9 +1071,8 @@ static void PreparePicture(vout_display_t *vd, picture_t *picture,
                  * display, do it preferably when creating the texture */
                 assert(p_sys->renderSrc[0]!=NULL);
             }
-            if ( sys->doviProc == nullptr && // it has its own output size
-                 ( sys->picQuad.generic.i_height != srcDesc.Height ||
-                   sys->picQuad.generic.i_width  != srcDesc.Width ) )
+            if ( sys->picQuad.generic.i_height != srcDesc.Height ||
+                 sys->picQuad.generic.i_width  != srcDesc.Width )
             {
                 /* the decoder produced different sizes than the vout, we need to
                  * adjust the vertex */
@@ -1092,11 +1110,11 @@ static void PreparePicture(vout_display_t *vd, picture_t *picture,
     }
     else if (sys->use_staging_texture)
         renderSrc = sys->stagingSys.renderSrc;
+    else if (sys->doviProc)
+        renderSrc = D3D11_DoviGetOutput(sys->doviProc)->renderSrc;
     else {
         picture_sys_d3d11_t *p_sys = ActiveD3D11PictureSys(picture);
-        if (sys->doviProc)
-            p_sys = D3D11_DoviGetOutput(sys->doviProc);
-        else if (sys->tonemapProc)
+        if (sys->tonemapProc)
             p_sys = D3D11_TonemapperGetOutput(sys->tonemapProc);
         renderSrc = p_sys->renderSrc;
     }
@@ -1607,7 +1625,9 @@ static int SetupOutputFormat(vout_display_t *vd, video_format_t *fmt, vlc_video_
     msg_Dbg( vd, "Using pixel format %s for chroma %4.4s", sys->picQuad.generic.textureFormat->name,
                  (char *)&fmt->i_chroma );
 
-    if (sys->doviProc == nullptr) // the effect takes pictures as they are
+    if (sys->doviProc != nullptr)
+        fmt->i_chroma = D3D11_DoviGetInputChroma(sys->doviProc);
+    else
         fmt->i_chroma = decoder_format ? decoder_format->fourcc : sys->picQuad.generic.textureFormat->fourcc;
 
     /* select the subpicture region pixel format */
@@ -1645,7 +1665,9 @@ static int Direct3D11CreateFormatResources(vout_display_t *vd, const video_forma
     vout_display_sys_t *sys = static_cast<vout_display_sys_t *>(vd->sys);
     HRESULT hr;
 
-    if (sys->tonemapProc == NULL && sys->doviProc == nullptr && !is_d3d11_opaque(fmt->i_chroma))
+    if (sys->doviProc != nullptr)
+        sys->use_staging_texture = false;
+    else if (sys->tonemapProc == NULL && !is_d3d11_opaque(fmt->i_chroma))
         // CPU source copied in the staging texture(s)
         sys->use_staging_texture = true;
     else if (sys->old_feature.d3dviddev)

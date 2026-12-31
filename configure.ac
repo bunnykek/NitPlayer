@@ -3489,6 +3489,7 @@ AC_ARG_ENABLE([libplacebo],
       [disable libplacebo support (default auto)]))
 
 have_libplacebo_gl="no"
+have_libplacebo_d3d11="no"
 AS_IF([test "$enable_libplacebo" != "no"], [
   PKG_CHECK_MODULES([LIBPLACEBO], [libplacebo >= 4.192], [
     AC_DEFINE([HAVE_LIBPLACEBO], [1], [Define to 1 if libplacebo is enabled.])
@@ -3515,6 +3516,15 @@ AS_IF([test "$enable_libplacebo" != "no"], [
     ],[
         AC_MSG_RESULT([no])
     ])
+
+    AC_MSG_CHECKING([libplacebo is compiled with Direct3D 11 support])
+    PLACEBO_HAS_D3D11="$(${PKG_CONFIG} libplacebo --variable pl_has_d3d11)"
+    AS_IF([test "${PLACEBO_HAS_D3D11}" = "1"], [
+        AC_MSG_RESULT([yes])
+        have_libplacebo_d3d11="yes"
+    ],[
+        AC_MSG_RESULT([no])
+    ])
   ], [
     AS_IF([test -n "${enable_libplacebo}"], [
       AC_MSG_ERROR([${LIBPLACEBO_PKG_ERRORS}.])
@@ -3524,6 +3534,7 @@ AS_IF([test "$enable_libplacebo" != "no"], [
 ])
 AM_CONDITIONAL([HAVE_LIBPLACEBO], [test "$enable_libplacebo" != "no"])
 AM_CONDITIONAL([HAVE_LIBPLACEBO_GL], [test "$have_libplacebo_gl" = "yes"])
+AM_CONDITIONAL([HAVE_LIBPLACEBO_D3D11], [test "$have_libplacebo_d3d11" = "yes"])
 
 dnl
 dnl  OpenGL

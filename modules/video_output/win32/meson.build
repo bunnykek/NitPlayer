@@ -5,6 +5,7 @@
 # Direct3D11 video output
 d3d11_sources = files('direct3d11.cpp', 'd3d11_quad.cpp', 'd3d11_scaler.cpp',
                       'd3d11_shaders.cpp', 'd3d11_tonemap.cpp', 'd3d11_dovi.cpp',
+                      'd3d11_dovi_effect.cpp', 'd3d11_monitor.cpp',
                       'd3d_shaders.c', 'd3d_dynamic_shader.c')
 d3d11_link_with = [ d3d11_common_lib, chroma_copy_lib ]
 d3d11_cargs = []
@@ -16,6 +17,12 @@ if not have_win_store
     d3d11_deps += [
         cc.find_library('user32')
     ]
+    if libplacebo_dep.found() and libplacebo_dep.get_variable(pkgconfig: 'pl_has_d3d11', default_value: '0') == '1'
+        d3d11_sources += files('d3d11_dovi_placebo.c')
+        d3d11_link_with += libplacebo_utils
+        d3d11_deps += libplacebo_dep
+        d3d11_cxxargs += '-DHAVE_LIBPLACEBO_D3D11'
+    endif
 endif
 if get_option('amf_scaler').allowed()
     if cc.check_header('AMF/core/PropertyStorage.h', args: [contrib_inc_args]) \

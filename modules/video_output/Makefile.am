@@ -229,6 +229,8 @@ libdirect3d11_plugin_la_SOURCES = video_output/win32/direct3d11.cpp \
  video_output/win32/d3d11_shaders.cpp video_output/win32/d3d11_shaders.h \
  video_output/win32/d3d11_tonemap.cpp video_output/win32/d3d11_tonemap.h \
  video_output/win32/d3d11_dovi.cpp video_output/win32/d3d11_dovi.h \
+ video_output/win32/d3d11_dovi_effect.cpp video_output/win32/d3d11_dovi_engine.h \
+ video_output/win32/d3d11_monitor.cpp video_output/win32/d3d11_monitor.h \
  video_output/win32/d3d_shaders.c video_output/win32/d3d_shaders.h \
  video_output/win32/d3d_dynamic_shader.c video_output/win32/d3d_dynamic_shader.h
 libdirect3d11_plugin_la_CXXFLAGS = $(AM_CXXFLAGS) $(LIBCOMCXXFLAGS)
@@ -244,6 +246,11 @@ libdirect3d11_plugin_la_SOURCES += video_output/win32/events.c \
  video_output/win32/sensors.cpp \
  video_output/win32/win32touch.c video_output/win32/win32touch.h
 libdirect3d11_plugin_la_LIBADD += -lgdi32 -luser32
+if HAVE_LIBPLACEBO_D3D11
+libdirect3d11_plugin_la_SOURCES += video_output/win32/d3d11_dovi_placebo.c
+libdirect3d11_plugin_la_CPPFLAGS += -DHAVE_LIBPLACEBO_D3D11 $(LIBPLACEBO_CFLAGS)
+libdirect3d11_plugin_la_LIBADD += libplacebo_utils.la $(LIBPLACEBO_LIBS)
+endif
 endif
 if HAVE_NVDEC
 libdirect3d11_plugin_la_SOURCES += hw/nvdec/nvdec_fmt.h
