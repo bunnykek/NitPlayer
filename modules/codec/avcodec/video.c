@@ -1354,6 +1354,19 @@ static int DecodeSidedata( decoder_t *p_dec, const AVFrame *frame, picture_t *p_
             return VLC_ENOMEM;
         map_dovi_metadata( dst, (AVDOVIMetadata *) p_dovi->data );
     }
+
+    /* Other codecs wrap the RPU differently */
+    const AVFrameSideData *p_rpu = p_dec->fmt_in->i_codec == VLC_CODEC_HEVC ?
+        av_frame_get_side_data( frame, AV_FRAME_DATA_DOVI_RPU_BUFFER ) : NULL;
+    if( p_rpu )
+    {
+        vlc_dovi_rpu_t *rpu;
+        rpu = picture_AttachNewAncillary( p_pic, VLC_ANCILLARY_ID_DOVI_RPU, sizeof(*rpu) + p_rpu->size );
+        if( !rpu )
+            return VLC_ENOMEM;
+        memcpy( rpu->data, p_rpu->data, p_rpu->size );
+        rpu->size = p_rpu->size;
+    }
 #endif
 
     const AVFrameSideData *p_hdrplus = av_frame_get_side_data( frame, AV_FRAME_DATA_DYNAMIC_HDR_PLUS );

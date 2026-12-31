@@ -321,6 +321,22 @@ typedef struct vlc_icc_profile_t
 } vlc_icc_profile_t;
 
 /**
+ * Dolby Vision RPU
+ *
+ * The raw metadata that \ref vlc_video_dovi_metadata_t is parsed from, for
+ * outputs that hand it to an external Dolby Vision implementation. This is the
+ * payload of an HEVC NAL unit of type 62, without the NAL unit header and with
+ * emulation prevention bytes intact.
+ */
+#define VLC_ANCILLARY_ID_DOVI_RPU VLC_FOURCC('D','o','V','R')
+
+typedef struct vlc_dovi_rpu_t
+{
+    size_t size;
+    uint8_t data[];
+} vlc_dovi_rpu_t;
+
+/**
  * VPx alpha data
  */
 
