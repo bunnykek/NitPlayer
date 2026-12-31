@@ -180,6 +180,8 @@ public:
     Q_PROPERTY(VLCVarChoiceModel* fit READ getFit CONSTANT FINAL)
     Q_PROPERTY(VLCVarChoiceModel* deinterlace READ getDeinterlace CONSTANT FINAL)
     Q_PROPERTY(VLCVarChoiceModel* deinterlaceMode READ getDeinterlaceMode CONSTANT FINAL)
+    Q_PROPERTY(VLCVarChoiceModel* dolbyVision READ getDolbyVision CONSTANT FINAL)
+    Q_PROPERTY(VLCVarChoiceModel* hdrOutput READ getHdrOutput CONSTANT FINAL)
     Q_PROPERTY(bool fullscreen READ isFullscreen WRITE setFullscreen NOTIFY fullscreenChanged FINAL)
     Q_PROPERTY(bool wallpaperMode READ getWallpaperMode WRITE setWallpaperMode NOTIFY wallpaperModeChanged FINAL)
     Q_PROPERTY(bool autoscale READ getAutoscale WRITE setAutoscale NOTIFY autoscaleChanged FINAL)
@@ -365,6 +367,8 @@ public slots:
     VLCVarChoiceModel* getFit();
     VLCVarChoiceModel* getDeinterlace();
     VLCVarChoiceModel* getDeinterlaceMode();
+    VLCVarChoiceModel* getDolbyVision();
+    VLCVarChoiceModel* getHdrOutput();
     bool isFullscreen() const;
     void setFullscreen( bool );
     bool getWallpaperMode() const;

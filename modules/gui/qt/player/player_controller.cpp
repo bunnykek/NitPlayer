@@ -287,6 +287,8 @@ void PlayerControllerPrivate::UpdateVouts(vout_thread_t **vouts, size_t i_vouts,
     m_fit.resetObject(  main_vout );
     m_deinterlace.resetObject( main_vout );
     m_deinterlaceMode.resetObject( main_vout );
+    m_dolbyVision.resetObject( main_vout );
+    m_hdrOutput.resetObject( main_vout );
     m_autoscale.resetObject( main_vout );
 
     emit q->voutListChanged(vouts, i_vouts);
@@ -1205,6 +1207,8 @@ PlayerControllerPrivate::PlayerControllerPrivate(PlayerController *playercontrol
     , m_fit((vout_thread_t*)nullptr, "fit")
     , m_deinterlace((vout_thread_t*)nullptr, "deinterlace")
     , m_deinterlaceMode((vout_thread_t*)nullptr, "deinterlace-mode")
+    , m_dolbyVision((vout_thread_t*)nullptr, "dolby-vision")
+    , m_hdrOutput((vout_thread_t*)nullptr, "hdr-output")
     , m_autoscale((vout_thread_t*)nullptr, "autoscale")
     , m_audioStereoMode((audio_output_t*)nullptr, "stereo-mode")
     , m_audioMixMode((audio_output_t*)nullptr, "mix-mode")
@@ -2253,6 +2257,8 @@ QABSTRACTLIST_GETTER( VLCVarChoiceModel, getCrop, m_crop)
 QABSTRACTLIST_GETTER( VLCVarChoiceModel, getFit, m_fit)
 QABSTRACTLIST_GETTER( VLCVarChoiceModel, getDeinterlace, m_deinterlace)
 QABSTRACTLIST_GETTER( VLCVarChoiceModel, getDeinterlaceMode, m_deinterlaceMode)
+QABSTRACTLIST_GETTER( VLCVarChoiceModel, getDolbyVision, m_dolbyVision)
+QABSTRACTLIST_GETTER( VLCVarChoiceModel, getHdrOutput, m_hdrOutput)
 QABSTRACTLIST_GETTER( VLCVarChoiceModel, getAudioStereoMode, m_audioStereoMode)
 QABSTRACTLIST_GETTER( VLCVarChoiceModel, getAudioMixMode, m_audioMixMode)
 QABSTRACTLIST_GETTER( VLCVarChoiceModel, getAudioVisualizations, m_audioVisualization)

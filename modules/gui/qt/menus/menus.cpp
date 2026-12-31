@@ -472,6 +472,8 @@ void VLCMenuBar::VideoMenu( QMenu *current )
         /* Rendering modifiers */
         current->addMenu( new CheckableListMenu(qtr( "&Deinterlace" ), THEMIM->getDeinterlace(), QActionGroup::ExclusionPolicy::Exclusive, current) );
         current->addMenu( new CheckableListMenu(qtr( "&Deinterlace mode" ), THEMIM->getDeinterlaceMode(), QActionGroup::ExclusionPolicy::Exclusive, current) );
+        current->addMenu( new CheckableListMenu(qtr( "Dolby &Vision" ), THEMIM->getDolbyVision(), QActionGroup::ExclusionPolicy::Exclusive, current) );
+        current->addMenu( new CheckableListMenu(qtr( "&HDR Output" ), THEMIM->getHdrOutput(), QActionGroup::ExclusionPolicy::Exclusive, current) );
 
         current->addSeparator();
         /* Other actions */

@@ -429,6 +429,8 @@ SPrefsPanel::SPrefsPanel( qt_intf_t *_p_intf, QWidget *_parent,
 
             configGeneric<IntegerListConfigControl>( "deinterlace",  ui.deinterLabel, ui.deinterlaceBox );
             configGeneric<StringListConfigControl>( "deinterlace-mode", ui.deinterModeLabel, ui.deinterlaceModeBox );
+            configGeneric<StringListConfigControl>( "dolby-vision", ui.dolbyVisionLabel, ui.dolbyVisionBox );
+            configGeneric<StringListConfigControl>( "hdr-output", ui.hdrOutputLabel, ui.hdrOutputBox );
             configGeneric<StringConfigControl>( "aspect-ratio", ui.arLabel, ui.arLine );
 
             configGenericFile<DirectoryConfigControl>( "snapshot-path",  ui.dirLabel,

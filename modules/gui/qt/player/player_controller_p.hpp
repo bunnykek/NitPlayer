@@ -168,6 +168,8 @@ public:
     VLCVarChoiceModel m_fit;
     VLCVarChoiceModel m_deinterlace;
     VLCVarChoiceModel m_deinterlaceMode;
+    VLCVarChoiceModel m_dolbyVision;
+    VLCVarChoiceModel m_hdrOutput;
     QVLCBool m_autoscale;
     bool            m_hasVideo = false;
     bool            m_fullscreen = false;
