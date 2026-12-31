@@ -34,6 +34,7 @@
 #include <vlc_plugin.h>
 
 #include <vlc_aout.h>
+#include <vlc_bits.h>
 #include <vlc_filter.h>
 
 #include "../../packetizer/a52.h"
@@ -52,6 +53,7 @@ typedef struct
 {
     block_t *p_out_buf;
     size_t i_out_offset;
+    block_t *p_done; /* complete output that does not end with the input */
 
     union
     {
@@ -61,7 +63,12 @@ typedef struct
         } eac3;
         struct
         {
-            unsigned int i_frame_count;
+            unsigned i_samples; /* per access unit */
+            uint16_t i_prev_timing;
+            int i_prev_size;
+            uint16_t i_output_timing;
+            bool b_output_timing;
+            int i_delta; /* between the output and input timings */
         } truehd;
         struct
         {
@@ -312,74 +319,219 @@ static int write_buffer_eac3( filter_t *p_filter, block_t *p_in_buf )
  * However, it seems it is not actually necessary for the 24 TrueHD frames to
  * be in an exact alignment with the MAT frame
  */
+/*
+ * TrueHD and MLP are sent in MAT frames of 61424 bytes, one every 61440 bytes.
+ * The access units inside are not evenly spaced: the timing codes they carry
+ * tell where each of them goes, as large ones take the room of the next ones.
+ *
+ * This follows spdif_header_truehd() of libavformat/spdifenc.c in FFmpeg:
+ * Copyright (c) 2009 Bartlomiej Wolowiec
+ * Copyright (c) 2010, 2020 Anssi Hannula
+ * Copyright (c) 2010 Carl Eugen Hoyos
+ */
+#define MAT_PKT_OFFSET 61440
+#define MAT_FRAME_SIZE 61424
+#define TRUEHD_NOMINAL_SIZE 2560 /* 1/1200 s at 768 kHz */
+
+static const uint8_t p_mat_start_code[20] = {
+    0x07, 0x9E, 0x00, 0x03, 0x84, 0x01, 0x01, 0x01, 0x80, 0x00,
+    0x56, 0xA5, 0x3B, 0xF4, 0x81, 0x83, 0x49, 0x80, 0x77, 0xE0
+};
+static const uint8_t p_mat_middle_code[12] = {
+    0xC3, 0xC1, 0x42, 0x49, 0x3B, 0xFA, 0x82, 0x83, 0x49, 0x80, 0x77, 0xE0
+};
+static const uint8_t p_mat_end_code[16] = {
+    0xC3, 0xC2, 0xC0, 0xC4, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x97, 0x11
+};
+static const struct
+{
+    size_t i_pos;
+    size_t i_size;
+    const uint8_t *p_code;
+} p_mat_codes[] = {
+    { 0, sizeof(p_mat_start_code), p_mat_start_code },
+    { 30708, sizeof(p_mat_middle_code), p_mat_middle_code },
+    { MAT_FRAME_SIZE - sizeof(p_mat_end_code), sizeof(p_mat_end_code), p_mat_end_code },
+};
+
+struct truehd_unit
+{
+    uint16_t i_input_timing;
+    uint16_t i_output_timing;
+    bool b_output_timing;
+    unsigned i_samples; /* 0 without a major sync */
+};
+
+static int truehd_parse( struct truehd_unit *p_unit, const uint8_t *p_buf, size_t i_buf )
+{
+    memset( p_unit, 0, sizeof(*p_unit) );
+    if( i_buf < 10 )
+        return VLC_EGENERIC;
+    p_unit->i_input_timing = GetWBE( &p_buf[2] );
+
+    p_buf += 4;
+    i_buf -= 4;
+    if( p_buf[0] != 0xf8 || p_buf[1] != 0x72 || p_buf[2] != 0x6f )
+        return VLC_SUCCESS;
+
+    if( p_buf[3] == 0xba )      /* TrueHD */
+        p_unit->i_samples = 40 << ( ( p_buf[4] >> 4 ) & 0x3 );
+    else if( p_buf[3] == 0xbb ) /* MLP */
+        p_unit->i_samples = 40 << ( ( p_buf[5] >> 4 ) & 0x3 );
+    else
+        return VLC_EGENERIC;
+
+    if( i_buf < 28 )
+        return VLC_SUCCESS;
+    size_t i_sync_size = 28;
+    if( p_buf[3] == 0xba && ( p_buf[25] & 0x1 ) )
+        i_sync_size += 2 + ( p_buf[26] >> 4 ) * 2;
+    if( i_sync_size >= i_buf )
+        return VLC_SUCCESS;
+
+    bs_t s;
+    bs_init( &s, &p_buf[i_sync_size], i_buf - i_sync_size );
+    const unsigned i_substreams = p_buf[16] >> 4;
+    if( i_substreams == 0 )
+        return VLC_SUCCESS;
+    for( unsigned i = 0; i < i_substreams; i++ )
+    {
+        const bool b_extra_word = bs_read1( &s );
+        bs_skip( &s, b_extra_word ? 15 + 16 : 15 );
+    }
+
+    /* The first substream has the output timing if any of them does. Reading
+     * past the end gives zeros, which the sync word does not match. */
+    if( !bs_read1( &s ) /* block_header_exists */
+     || !bs_read1( &s ) /* restart_header_exists */
+     || bs_read( &s, 13 ) != ( 0x31ea >> 1 ) )
+        return VLC_SUCCESS;
+    bs_skip( &s, 1 ); /* noise_type */
+    p_unit->i_output_timing = bs_read( &s, 16 );
+    p_unit->b_output_timing = !bs_error( &s );
+    return VLC_SUCCESS;
+}
+
 static int write_buffer_truehd( filter_t *p_filter, block_t *p_in_buf )
 {
-#define TRUEHD_FRAME_OFFSET     2560
-
     filter_sys_t *p_sys = p_filter->p_sys;
 
-    if( !p_sys->p_out_buf
-     && write_init( p_filter, p_in_buf, 61440, 61440 / 16 ) )
+    struct truehd_unit unit;
+    if( ( p_in_buf->i_buffer & 1 ) != 0
+     || truehd_parse( &unit, p_in_buf->p_buffer, p_in_buf->i_buffer ) != VLC_SUCCESS )
         return SPDIF_ERROR;
+    if( unit.i_samples != 0 )
+        p_sys->truehd.i_samples = unit.i_samples;
+    if( p_sys->truehd.i_samples == 0 )
+        return SPDIF_MORE_DATA; /* wait for a major sync */
 
-    int i_padding = 0;
-    if( p_sys->truehd.i_frame_count == 0 )
-    {
-        static const char p_mat_start_code[20] = {
-            0x07, 0x9E, 0x00, 0x03, 0x84, 0x01, 0x01, 0x01, 0x80, 0x00,
-            0x56, 0xA5, 0x3B, 0xF4, 0x81, 0x83, 0x49, 0x80, 0x77, 0xE0
-        };
-        write_data( p_filter, p_mat_start_code, 20, true );
-        /* We need to include the S/PDIF header in the first MAT frame */
-        i_padding = TRUEHD_FRAME_OFFSET - p_in_buf->i_buffer - 20
-                  - SPDIF_HEADER_SIZE;
-    }
-    else if( p_sys->truehd.i_frame_count == 11 )
-    {
-        /* The middle mat code need to be at the ((2560 * 12) - 4) offset */
-        i_padding = TRUEHD_FRAME_OFFSET - p_in_buf->i_buffer - 4;
-    }
-    else if( p_sys->truehd.i_frame_count == 12 )
-    {
-        static const char p_mat_middle_code[12] = {
-            0xC3, 0xC1, 0x42, 0x49, 0x3B, 0xFA,
-            0x82, 0x83, 0x49, 0x80, 0x77, 0xE0
-        };
-        write_data( p_filter, p_mat_middle_code, 12, true );
-        i_padding = TRUEHD_FRAME_OFFSET - p_in_buf->i_buffer - ( 12 - 4 );
-    }
-    else if( p_sys->truehd.i_frame_count == 23 )
-    {
-        static const char p_mat_end_code[16] = {
-            0xC3, 0xC2, 0xC0, 0xC4, 0x00, 0x00, 0x00, 0x00,
-            0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x97, 0x11
-        };
+    const int i_samples = p_sys->truehd.i_samples;
+    const int i_bytes_per_sample = TRUEHD_NOMINAL_SIZE / i_samples;
+    const int i_max_padding = MAT_FRAME_SIZE * 2;
+    int i_padding = 0; /* before this access unit */
+    bool b_jump = false;
 
-        /* The end mat code need to be at the ((2560 * 24) - 24) offset */
-        i_padding = TRUEHD_FRAME_OFFSET - p_in_buf->i_buffer - 24;
+    p_sys->truehd.i_output_timing += i_samples;
+    if( unit.b_output_timing )
+    {
+        if( p_sys->truehd.b_output_timing
+         && unit.i_output_timing != p_sys->truehd.i_output_timing )
+        {
+            /* Two parts were joined there, as discs with several versions of a
+             * film do. The input timing says nothing about the gap, but the
+             * distance between both timings has to change accordingly. */
+            const int i_delta = (int16_t)( unit.i_output_timing - i_samples
+                                           - unit.i_input_timing );
+            b_jump = true;
+            i_padding = ( p_sys->truehd.i_delta - i_delta ) * i_bytes_per_sample;
+            if( p_sys->truehd.i_prev_size != 0 )
+                i_padding += TRUEHD_NOMINAL_SIZE - p_sys->truehd.i_prev_size;
+        }
+        p_sys->truehd.i_output_timing = unit.i_output_timing;
+        p_sys->truehd.b_output_timing = true;
+    }
 
-        if( i_padding < 0 || p_in_buf->i_buffer + i_padding >
-            p_sys->p_out_buf->i_buffer - p_sys->i_out_offset )
+    if( p_sys->truehd.i_prev_size != 0 && !b_jump )
+    {
+        const uint16_t i_elapsed = unit.i_input_timing - p_sys->truehd.i_prev_timing;
+        i_padding = i_elapsed * i_bytes_per_sample - p_sys->truehd.i_prev_size;
+    }
+    if( i_padding < 0 || i_padding > i_max_padding )
+    {
+        msg_Dbg( p_filter, "unusual TrueHD timing, padding of %d bytes ignored", i_padding );
+        i_padding = 0;
+    }
+
+    if( p_sys->truehd.b_output_timing )
+        p_sys->truehd.i_delta = (int16_t)( p_sys->truehd.i_output_timing - i_samples
+                                           - unit.i_input_timing );
+
+    const uint8_t *p_data = p_in_buf->p_buffer;
+    size_t i_data = p_in_buf->i_buffer;
+    int i_total = p_in_buf->i_buffer; /* with the codes among the data */
+    block_t *p_done = NULL;
+
+    for( ;; )
+    {
+        if( p_sys->p_out_buf == NULL
+         && write_init( p_filter, p_in_buf, MAT_PKT_OFFSET, MAT_PKT_OFFSET / 16 ) )
+        {
+            block_ChainRelease( p_done );
             return SPDIF_ERROR;
+        }
 
-        write_buffer( p_filter, p_in_buf );
-        write_padding( p_filter, i_padding );
-        write_data( p_filter, p_mat_end_code, 16, true );
-        write_finalize( p_filter, IEC61937_TRUEHD, 1 /* in bytes */ );
-        p_sys->truehd.i_frame_count = 0;
-        return SPDIF_SUCCESS;
+        const size_t i_filled = p_sys->i_out_offset - SPDIF_HEADER_SIZE;
+        size_t i_code = 0;
+        while( p_mat_codes[i_code].i_pos < i_filled )
+            i_code++;
+        assert( i_code < ARRAY_SIZE(p_mat_codes) );
+
+        if( p_mat_codes[i_code].i_pos == i_filled )
+        {
+            int i_size = p_mat_codes[i_code].i_size;
+            write_data( p_filter, p_mat_codes[i_code].p_code, i_size, true );
+            if( i_code == ARRAY_SIZE(p_mat_codes) - 1 )
+            {
+                write_finalize( p_filter, IEC61937_TRUEHD, 1 /* in bytes */ );
+                block_ChainAppend( &p_done, p_sys->p_out_buf );
+                p_sys->p_out_buf = NULL;
+                i_size += MAT_PKT_OFFSET - MAT_FRAME_SIZE;
+            }
+            /* The codes take the place of padding, if there is any. */
+            const int i_replaced = __MIN( i_padding, i_size );
+            i_padding -= i_replaced;
+            i_total += i_size - i_replaced;
+            continue;
+        }
+
+        const size_t i_room = p_mat_codes[i_code].i_pos - i_filled;
+        if( i_padding > 0 )
+        {
+            const size_t i_size = __MIN( i_room, (size_t)i_padding );
+            write_padding( p_filter, i_size );
+            i_padding -= i_size;
+        }
+        else if( i_data > 0 )
+        {
+            const size_t i_size = __MIN( i_room, i_data );
+            write_data( p_filter, p_data, i_size, true );
+            p_data += i_size;
+            i_data -= i_size;
+        }
+        else
+            break;
     }
-    else
-        i_padding = TRUEHD_FRAME_OFFSET - p_in_buf->i_buffer;
 
-    if( i_padding < 0 || p_in_buf->i_buffer + i_padding >
-        p_sys->p_out_buf->i_buffer - p_sys->i_out_offset )
-        return SPDIF_ERROR;
+    p_sys->p_out_buf->i_length += p_in_buf->i_length;
+    p_sys->truehd.i_prev_size = i_total;
+    p_sys->truehd.i_prev_timing = unit.i_input_timing;
 
-    write_buffer( p_filter, p_in_buf );
-    write_padding( p_filter, i_padding );
-    p_sys->truehd.i_frame_count++;
-    return SPDIF_MORE_DATA;
+    if( p_done == NULL )
+        return SPDIF_MORE_DATA;
+    /* Usually a single one */
+    p_sys->p_done = block_ChainGather( p_done );
+    return p_sys->p_done != NULL ? SPDIF_SUCCESS : SPDIF_ERROR;
 }
 
 static int write_buffer_dts( filter_t *p_filter, block_t *p_in_buf )
@@ -537,8 +689,9 @@ static void Flush( filter_t *p_filter )
     }
     switch( p_filter->fmt_in.audio.i_format )
     {
+        case VLC_CODEC_MLP:
         case VLC_CODEC_TRUEHD:
-            p_sys->truehd.i_frame_count = 0;
+            memset( &p_sys->truehd, 0, sizeof(p_sys->truehd) );
             break;
         case VLC_CODEC_EAC3:
             p_sys->eac3.i_nb_blocks = 0;
@@ -579,6 +732,12 @@ static block_t *DoWork( filter_t *p_filter, block_t *p_in_buf )
     switch( i_ret )
     {
         case SPDIF_SUCCESS:
+            if( p_sys->p_done != NULL )
+            {
+                p_out_buf = p_sys->p_done;
+                p_sys->p_done = NULL;
+                break;
+            }
             assert( p_sys->p_out_buf->i_buffer == p_sys->i_out_offset );
             p_out_buf = p_sys->p_out_buf;
             p_sys->p_out_buf = NULL;
