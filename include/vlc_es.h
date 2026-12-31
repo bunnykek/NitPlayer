@@ -196,6 +196,9 @@ static const vlc_channel_mask vlc_chan_maps[] =
  * two guide vocals are in the left and right surround channels
  * a karaoke decoder plays the melody and a single vocal from the center */
 #define AOUT_CHANMODE_KARAOKE     0x8
+/* E-AC-3 stream with Joint Object Coding (Dolby Atmos). Only for the formats of
+ * the compressed stream, decoded audio does not have it. */
+#define AOUT_CHANMODE_JOC         0x10
 
 /**
  * Picture orientation.

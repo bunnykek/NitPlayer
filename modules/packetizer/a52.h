@@ -63,6 +63,7 @@ struct vlc_a52_bitstream_info
             uint8_t i_fscod2;
             uint8_t i_numblkscod;
             uint8_t i_substreamid;
+            bool b_joc; /**< has Joint Object Coding, i.e. Dolby Atmos */
         } eac3;
         struct
         {
@@ -225,6 +226,7 @@ static inline int vlc_a52_ParseEac3BitstreamInfo( struct vlc_a52_bitstream_info 
 {
     bs_t s;
     bs_init( &s, p_buf, i_buf );
+    bs->eac3.b_joc = false;
     bs->eac3.strmtyp = bs_read( &s, 2 );      /* Stream Type */
     bs->eac3.i_substreamid = bs_read( &s, 3 );/* Substream Identification */
 
@@ -298,7 +300,6 @@ static inline int vlc_a52_ParseEac3BitstreamInfo( struct vlc_a52_bitstream_info 
                 const unsigned mixdeflen = bs_read( &s, 5 ) + 2;
                 for(size_t i=0; i<mixdeflen; i++)
                     bs_skip( &s, 8 );
-                bs_align( &s );
             }
             if( bs->i_acmod < 0x02 )
             {
@@ -313,7 +314,7 @@ static inline int vlc_a52_ParseEac3BitstreamInfo( struct vlc_a52_bitstream_info 
                 const size_t nb = blkspersyncframe[bs->eac3.i_numblkscod];
                 for(size_t i=0; i<nb; i++)
                 {
-                    if( bs->eac3.i_numblkscod == 0x00 )
+                    if( bs->eac3.i_numblkscod == 0x00 || bs_read1( &s ) )
                         bs_skip( &s, 5 ); /* blkmixcfginfo[N] */
                 }
             }
@@ -323,9 +324,32 @@ static inline int vlc_a52_ParseEac3BitstreamInfo( struct vlc_a52_bitstream_info 
     if( bs_read1( &s ) ) /* infomdate */
     {
         bs->i_bsmod = bs_read( &s, 3 );
-        // ...
+        bs_skip( &s, 2 ); /* copyrightb + origbs */
+        if( bs->i_acmod == 0x02 )
+            bs_skip( &s, 4 ); /* dsurmod + dheadphonmod */
+        else if( bs->i_acmod >= 0x06 )
+            bs_skip( &s, 2 ); /* dsurexmod */
+        if( bs_read1( &s ) )
+            bs_skip( &s, 8 ); /* mixlevel + roomtyp + adconvtyp */
+        if( bs->i_acmod == 0x00 && bs_read1( &s ) )
+            bs_skip( &s, 8 ); /* mixlevel2 + roomtyp2 + adconvtyp2 */
+        if( bs->i_fscod < 0x03 )
+            bs_skip( &s, 1 ); /* sourcefscod */
     }
     else bs->i_bsmod = 0;
+
+    if( bs->eac3.strmtyp == EAC3_STRMTYP_INDEPENDENT && bs->eac3.i_numblkscod != 0x03 )
+        bs_skip( &s, 1 ); /* convsync */
+    if( bs->eac3.strmtyp == EAC3_STRMTYP_AC3_CONVERT
+     && ( bs->eac3.i_numblkscod == 0x03 || bs_read1( &s ) ) )
+        bs_skip( &s, 6 ); /* frmsizecod */
+
+    /* cf. ETSI TS 103 420, 8.3 */
+    if( bs_read1( &s ) ) /* addbsie */
+    {
+        bs_skip( &s, 6 + 7 ); /* addbsil + reserved */
+        bs->eac3.b_joc = bs_read1( &s ); /* flag_ec3_extension_type_a */
+    }
 
     return VLC_SUCCESS;
 }
@@ -369,6 +393,22 @@ static inline int vlc_a52_header_ParseEac3( vlc_a52_header_t *p_header,
 
     p_header->b_eac3 = true;
     return VLC_SUCCESS;
+}
+
+/**
+ * Whether an E-AC3 frame has Joint Object Coding, i.e. Dolby Atmos.
+ *
+ * Unlike vlc_a52_header_Parse(), it needs the whole bitstream information.
+ */
+static inline bool vlc_a52_frame_HasJOC( const uint8_t *p_buf, size_t i_buf )
+{
+    struct vlc_a52_bitstream_info bs;
+    return i_buf >= VLC_A52_MIN_HEADER_SIZE + 2
+        && p_buf[0] == 0x0b && p_buf[1] == 0x77
+        && ( p_buf[5] >> 3 ) > 10 && ( p_buf[5] >> 3 ) <= 16
+        && vlc_a52_ParseEac3BitstreamInfo( &bs, &p_buf[2],
+                                           __MIN( i_buf - 2, VLC_A52_EAC3_BSI_SIZE ) ) == VLC_SUCCESS
+        && bs.eac3.b_joc;
 }
 
 /**

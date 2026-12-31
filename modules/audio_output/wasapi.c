@@ -63,6 +63,11 @@ DEFINE_GUID(_KSDATAFORMAT_SUBTYPE_IEC61937_DOLBY_DIGITAL_PLUS,
             0x000a, 0x0cea, 0x0010, 0x80, 0x00,
             0x00, 0xaa, 0x00, 0x38, 0x9b, 0x71);
 
+/* 0000010a-0cea-0010-8000-00aa00389b71 */
+DEFINE_GUID(_KSDATAFORMAT_SUBTYPE_IEC61937_DOLBY_DIGITAL_PLUS_ATMOS,
+            0x010a, 0x0cea, 0x0010, 0x80, 0x00,
+            0x00, 0xaa, 0x00, 0x38, 0x9b, 0x71);
+
 /* 0000000c-0cea-0010-8000-00aa00389b71 */
 DEFINE_GUID(_KSDATAFORMAT_SUBTYPE_IEC61937_DOLBY_MLP,
             0x000c, 0x0cea, 0x0010, 0x80, 0x00,
@@ -792,8 +797,23 @@ static HRESULT Start(aout_stream_t *s, audio_sample_format_t *restrict pfmt,
         /* The max buffer duration in exclusive mode is 200ms */
         buffer_duration = MSFTIME_FROM_MS(200);
 
-        hr = IAudioClient_IsFormatSupported(sys->client, shared_mode,
-                                            pwf, NULL);
+        hr = AUDCLNT_E_UNSUPPORTED_FORMAT;
+        if (pfmt->i_format == VLC_CODEC_EAC3 && (pfmt->i_chan_mode & AOUT_CHANMODE_JOC))
+        {
+            /* The stream is the same with both formats. This one tells the
+             * driver about Atmos, and devices without it refuse it. */
+            const GUID plain = pwfe->SubFormat;
+            pwfe->SubFormat = _KSDATAFORMAT_SUBTYPE_IEC61937_DOLBY_DIGITAL_PLUS_ATMOS;
+            hr = IAudioClient_IsFormatSupported(sys->client, shared_mode,
+                                                pwf, NULL);
+            msg_Dbg(s, "Dolby Atmos passthrough %s", SUCCEEDED(hr) ?
+                    "supported" : "not supported, trying Dolby Digital Plus");
+            if (FAILED(hr))
+                pwfe->SubFormat = plain;
+        }
+        if (FAILED(hr))
+            hr = IAudioClient_IsFormatSupported(sys->client, shared_mode,
+                                                pwf, NULL);
         pwf_closest = NULL;
     }
     else if (AOUT_FMT_LINEAR(&fmt))

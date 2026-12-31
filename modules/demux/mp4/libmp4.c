@@ -2516,6 +2516,8 @@ static int MP4_ReadBox_dec3( stream_t *p_stream, MP4_Box_t *p_box )
         } else
             p_dec3->stream[i].i_chan_loc = 0;
     }
+    /* 7 reserved bits and flag_ec3_extension_type_a, then its complexity */
+    p_dec3->b_joc = i_read >= 2 && ( p_peek[0] & 0x01 );
 
 #ifdef MP4_VERBOSE
     msg_Dbg( p_stream,

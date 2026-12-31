@@ -1418,7 +1418,7 @@ typedef struct
         uint8_t i_num_dep_sub;
         uint8_t i_chan_loc;
     } stream[8];
-
+    bool b_joc; /* Dolby Atmos, cf. ETSI TS 103 420 C.3 */
 } MP4_Box_data_dec3_t;
 
 typedef struct

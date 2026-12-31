@@ -71,6 +71,8 @@ typedef struct
 
     vlc_a52_header_t frame;
     size_t  i_input_size;
+
+    bool    b_joc;
 } decoder_sys_t;
 
 static void PacketizeFlush( decoder_t *p_dec )
@@ -313,6 +315,17 @@ static block_t *PacketizeBlock( decoder_t *p_dec, block_t **pp_block )
             block_GetBytes( &p_sys->bytestream, p_out_buffer->p_buffer,
                             p_out_buffer->i_buffer );
 
+            /* Not all the frames have to use it, and changing the format
+             * restarts the audio output. */
+            if( p_sys->frame.b_eac3 && !p_sys->b_joc
+             && vlc_a52_frame_HasJOC( p_out_buffer->p_buffer, p_out_buffer->i_buffer ) )
+            {
+                msg_Dbg( p_dec, "Dolby Atmos (Joint Object Coding) detected" );
+                p_sys->b_joc = true;
+            }
+            if( p_sys->b_joc )
+                p_dec->fmt_out.audio.i_chan_mode |= AOUT_CHANMODE_JOC;
+
             p_sys->i_state = STATE_NOSYNC;
 
             if( p_out_buffer->i_dts == VLC_TICK_INVALID )
@@ -371,6 +384,7 @@ static int Open( vlc_object_t *p_this )
     /* Misc init */
     p_sys->i_state = STATE_NOSYNC;
     date_Set( &p_sys->end_date, VLC_TICK_INVALID );
+    p_sys->b_joc = p_dec->fmt_in->audio.i_chan_mode & AOUT_CHANMODE_JOC;
     p_sys->b_discontuinity = false;
     p_sys->i_prev_bytestream_pts = VLC_TICK_INVALID;
     memset(&p_sys->frame, 0, sizeof(vlc_a52_header_t));

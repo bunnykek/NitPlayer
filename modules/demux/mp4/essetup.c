@@ -1038,6 +1038,8 @@ int SetupAudioES( demux_t *p_demux, const mp4_track_t *p_track,
             if( p_dec3 && BOXDATA(p_dec3) )
             {
                 p_fmt->i_bitrate = BOXDATA(p_dec3)->i_data_rate * 1000;
+                if( BOXDATA(p_dec3)->b_joc )
+                    p_fmt->audio.i_chan_mode |= AOUT_CHANMODE_JOC;
             }
             break;
         }
