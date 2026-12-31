@@ -28,6 +28,7 @@
 typedef struct {
     int     shift;
     vlc_tick_t avg;
+    bool warmed_up; /* whether the first sample was seen */
     unsigned avg_count;
 
     int     shift_mad;
@@ -39,6 +40,7 @@ typedef struct {
 
 static inline void vout_chrono_Init(vout_chrono_t *chrono, int shift, vlc_tick_t avg_initial)
 {
+    chrono->warmed_up   = false;
     chrono->avg_count   = 0;
     chrono->mad_count   = 0;
 
@@ -72,7 +74,15 @@ static inline void vout_chrono_Stop(vout_chrono_t *chrono)
 
     const vlc_tick_t duration = vlc_tick_now() - chrono->start;
 
-    if (chrono->avg_count == 0)
+    if (!chrono->warmed_up)
+    {
+        /* The first run is not representative: it often compiles shaders or
+         * allocates buffers. Taken as the average, it would make many of the
+         * next pictures look late, and pictures dropped for that are not
+         * measured, so the average would hardly recover. */
+        chrono->warmed_up = true;
+    }
+    else if (chrono->avg_count == 0)
     {
         /* Overwrite the arbitrary initial values with the real first sample */
         chrono->avg = duration;
