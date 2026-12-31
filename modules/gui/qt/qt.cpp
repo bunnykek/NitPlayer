@@ -35,6 +35,28 @@ QT_END_NAMESPACE
 
 #define VLC_MODULE_LICENSE VLC_LICENSE_GPL_2_PLUS
 
+#if defined(__MINGW32__) && defined(__GNUC__) && !defined(__clang__)
+#include <_mingw.h>
+#if __MINGW64_VERSION_MAJOR < 13
+/* GCC emulates thread_local on Windows. When a thread exits, the destructor of
+ * one pthread key releases the memory of its variables, and that of another key
+ * runs the C++ destructors of these variables. Before version 13, mingw-w64
+ * calls the destructors of the keys in the order of creation, so that the
+ * memory is usually released first. Qt then crashes with the loader lock held,
+ * and the process never exits.
+ *
+ * Register a destructor before anything uses a thread_local variable, so that
+ * the C++ destructors get the first key. */
+#include <cxxabi.h>
+extern "C" void *__dso_handle;
+static void NothingToDestroy(void *) {}
+__attribute__((constructor(101))) static void CreateThreadDestructorsKey(void)
+{
+    abi::__cxa_thread_atexit(NothingToDestroy, nullptr, &__dso_handle);
+}
+#endif
+#endif
+
 #include <stdlib.h>
 #include <unistd.h>
 #ifndef _POSIX_SPAWN
