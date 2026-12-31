@@ -174,6 +174,7 @@ static int Help(struct cli_client *cl, const char *const *args, size_t count,
     msg_rc("%s", _("| voldown [X]  . . . . . .  lower audio volume X steps"));
     msg_rc("%s", _("| adev [device]  . . . . . . . .  set/get audio device"));
     msg_rc("%s", _("| achan [X]. . . . . . . . . .  set/get audio channels"));
+    msg_rc("%s", _("| apass [X]. . . . . .  set/get Dolby and DTS passthrough"));
     msg_rc("%s", _("| atrack [X] . . . . . . . . . . . set/get audio track"));
     msg_rc("%s", _("| vtrack [X] . . . . . . . . . . . set/get video track"));
     msg_rc("%s", _("| vratio [X]  . . . . . . . set/get video aspect ratio"));

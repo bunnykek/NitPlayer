@@ -408,6 +408,7 @@ static void on_player_state_changed(vlc_player_t *, enum vlc_player_state state,
             SharedAOut aout = q->getAout();
             that->m_audioStereoMode.resetObject( aout.get() );
             that->m_audioMixMode.resetObject( aout.get() );
+            that->m_audioPassthrough.resetObject( aout.get() );
             that->m_audioVisualization.resetObject( aout.get() );
             break;
         }
@@ -423,6 +424,7 @@ static void on_player_state_changed(vlc_player_t *, enum vlc_player_state state,
 
             that->m_audioStereoMode.resetObject((audio_output_t*)nullptr);
             that->m_audioMixMode.resetObject((audio_output_t*)nullptr);
+            that->m_audioPassthrough.resetObject((audio_output_t*)nullptr);
             that->m_audioVisualization.resetObject((audio_output_t*)nullptr);
 
             /* reset the state on stop */
@@ -1212,6 +1214,7 @@ PlayerControllerPrivate::PlayerControllerPrivate(PlayerController *playercontrol
     , m_autoscale((vout_thread_t*)nullptr, "autoscale")
     , m_audioStereoMode((audio_output_t*)nullptr, "stereo-mode")
     , m_audioMixMode((audio_output_t*)nullptr, "mix-mode")
+    , m_audioPassthrough((audio_output_t*)nullptr, "mmdevice-passthrough")
     , m_audioDeviceList(m_player)
     , m_audioVisualization((audio_output_t*)nullptr, "visual")
     , m_rendererManager(p_intf, m_player)
@@ -2261,6 +2264,7 @@ QABSTRACTLIST_GETTER( VLCVarChoiceModel, getDolbyVision, m_dolbyVision)
 QABSTRACTLIST_GETTER( VLCVarChoiceModel, getHdrOutput, m_hdrOutput)
 QABSTRACTLIST_GETTER( VLCVarChoiceModel, getAudioStereoMode, m_audioStereoMode)
 QABSTRACTLIST_GETTER( VLCVarChoiceModel, getAudioMixMode, m_audioMixMode)
+QABSTRACTLIST_GETTER( VLCVarChoiceModel, getAudioPassthrough, m_audioPassthrough)
 QABSTRACTLIST_GETTER( VLCVarChoiceModel, getAudioVisualizations, m_audioVisualization)
 QABSTRACTLIST_GETTER( RendererManager, getRendererManager, m_rendererManager)
 

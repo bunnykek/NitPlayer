@@ -192,6 +192,7 @@ public:
     Q_PROPERTY(AudioDeviceModel* audioDevices READ getAudioDevices CONSTANT FINAL)
     Q_PROPERTY(VLCVarChoiceModel* audioStereoMode READ getAudioStereoMode CONSTANT FINAL)
     Q_PROPERTY(VLCVarChoiceModel* audioMixMode READ getAudioMixMode CONSTANT FINAL)
+    Q_PROPERTY(VLCVarChoiceModel* audioPassthrough READ getAudioPassthrough CONSTANT FINAL)
     Q_PROPERTY(VLCVarChoiceModel* audioVisualization READ getAudioVisualizations CONSTANT FINAL)
     Q_PROPERTY(bool hasAudioVisualization READ hasAudioVisualization NOTIFY hasAudioVisualizationChanged FINAL)
 
@@ -384,6 +385,7 @@ public slots:
     AudioDeviceModel* getAudioDevices();
     VLCVarChoiceModel* getAudioStereoMode();
     VLCVarChoiceModel* getAudioMixMode();
+    VLCVarChoiceModel* getAudioPassthrough();
     VLCVarChoiceModel* getAudioVisualizations();
     bool hasAudioVisualization() const;
 

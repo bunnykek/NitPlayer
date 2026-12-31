@@ -842,6 +842,8 @@ static int AudioChannel(struct cli_client *cl, const char *const *args,
     vlc_player_t *player = data;
     audio_output_t *p_aout = vlc_player_aout_Hold(player);
     int ret = 0;
+    const char *psz_variable = strcmp( cmd, "apass" ) ? "stereo-mode"
+                                                       : "mmdevice-passthrough";
 
     if ( p_aout == NULL )
          return VLC_ENOENT;
@@ -853,14 +855,14 @@ static int AudioChannel(struct cli_client *cl, const char *const *args,
         char **text;
         size_t count;
 
-        if ( var_Change( p_aout, "stereo-mode", VLC_VAR_GETCHOICES,
+        if ( var_Change( p_aout, psz_variable, VLC_VAR_GETCHOICES,
                          &count, &val, &text ) < 0 )
         {
             ret = VLC_EACCES;
             goto out;
         }
 
-        int i_value = var_GetInteger( p_aout, "stereo-mode" );
+        int i_value = var_GetInteger( p_aout, psz_variable );
 
         cli_printf(cl, "+----[ %s ]", cmd);
         for ( size_t i = 0; i < count; i++ )
@@ -878,7 +880,7 @@ static int AudioChannel(struct cli_client *cl, const char *const *args,
         cli_printf(cl, "+----[ end of %s ]", cmd);
     }
     else
-        var_SetInteger(p_aout, "stereo-mode", atoi(arg));
+        var_SetInteger(p_aout, psz_variable, atoi(arg));
 out:
     aout_Release(p_aout);
     return ret;
@@ -1062,6 +1064,7 @@ static const struct cli_handler cmds[] =
     { "voldown", VolumeMove },
     { "adev", AudioDevice },
     { "achan", AudioChannel },
+    { "apass", AudioChannel },
 };
 
 void *RegisterPlayer(intf_thread_t *intf)

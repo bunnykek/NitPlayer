@@ -24,7 +24,8 @@
 #define MM_PASSTHROUGH_DISABLED 0
 #define MM_PASSTHROUGH_ENABLED 1
 #define MM_PASSTHROUGH_ENABLED_HD 2
-#define MM_PASSTHROUGH_DEFAULT MM_PASSTHROUGH_DISABLED
+#define MM_PASSTHROUGH_AUTO 3 /* with digital outputs only */
+#define MM_PASSTHROUGH_DEFAULT MM_PASSTHROUGH_AUTO
 
 typedef struct aout_stream aout_stream_t;
 

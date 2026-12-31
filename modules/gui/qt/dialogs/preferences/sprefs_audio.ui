@@ -264,7 +264,7 @@
             </size>
            </property>
            <property name="text">
-            <string>HDMI/SPDIF audio passthrough</string>
+            <string>Dolby and DTS audio</string>
            </property>
            <property name="buddy">
             <cstring>mmdevicePassthroughBox</cstring>

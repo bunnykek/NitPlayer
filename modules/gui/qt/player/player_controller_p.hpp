@@ -179,6 +179,7 @@ public:
     //aout properties
     VLCVarChoiceModel m_audioStereoMode;
     VLCVarChoiceModel m_audioMixMode;
+    VLCVarChoiceModel m_audioPassthrough;
     float           m_volume = 0.f;
     bool            m_muted = false;
     AudioDeviceModel m_audioDeviceList;

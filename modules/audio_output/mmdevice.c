@@ -1197,23 +1197,46 @@ static int aout_stream_Start(void *func, bool forced, va_list ap)
     return SUCCEEDED(*hr) ? VLC_SUCCESS : VLC_EGENERIC;
 }
 
+static EndpointFormFactor GetFormFactor(IMMDevice *dev)
+{
+    EndpointFormFactor factor = UnknownFormFactor;
+    IPropertyStore *props;
+    HRESULT hr = IMMDevice_OpenPropertyStore(dev, STGM_READ, &props);
+    if (SUCCEEDED(hr))
+    {
+        PROPVARIANT v;
+        PropVariantInit(&v);
+        hr = IPropertyStore_GetValue(props, &PKEY_AudioEndpoint_FormFactor, &v);
+        if (SUCCEEDED(hr))
+        {
+            if (v.vt == VT_UI4)
+                factor = v.uintVal;
+            PropVariantClear(&v);
+        }
+        IPropertyStore_Release(props);
+    }
+    return factor;
+}
+
 static int Start(audio_output_t *aout, audio_sample_format_t *restrict fmt)
 {
     aout_sys_t *sys = aout->sys;
+    const int64_t passthrough = var_InheritInteger(aout, "mmdevice-passthrough");
 
     const bool b_spdif = AOUT_FMT_SPDIF(fmt);
     const bool b_hdmi = AOUT_FMT_HDMI(fmt);
     if (b_spdif || b_hdmi)
     {
-        switch (var_InheritInteger(aout, "mmdevice-passthrough"))
+        switch (passthrough)
         {
             case MM_PASSTHROUGH_DISABLED:
                 return -1;
             case MM_PASSTHROUGH_ENABLED:
                 if (b_hdmi)
                     return -1;
-                /* fallthrough */
+                break;
             case MM_PASSTHROUGH_ENABLED_HD:
+            case MM_PASSTHROUGH_AUTO:
                 break;
         }
     }
@@ -1239,6 +1262,19 @@ static int Start(audio_output_t *aout, audio_sample_format_t *restrict fmt)
         LeaveMTA();
         aout_stream_owner_Delete(owner);
         return -1;
+    }
+
+    if ((b_spdif || b_hdmi) && passthrough == MM_PASSTHROUGH_AUTO)
+    {
+        const EndpointFormFactor factor = GetFormFactor(sys->dev);
+        if (factor != SPDIF && factor != DigitalAudioDisplayDevice)
+        {
+            msg_Dbg(aout, "not a digital output, decoding the audio");
+            vlc_mutex_unlock(&sys->lock);
+            LeaveMTA();
+            aout_stream_owner_Delete(owner);
+            return -1;
+        }
     }
 
     module_t *module;
@@ -1280,25 +1316,14 @@ static int Start(audio_output_t *aout, audio_sample_format_t *restrict fmt)
 
     if (module != NULL)
     {
-        IPropertyStore *props;
-        HRESULT hr = IMMDevice_OpenPropertyStore(sys->dev, STGM_READ, &props);
-        if (SUCCEEDED(hr))
+        switch (GetFormFactor(sys->dev))
         {
-            PROPVARIANT v;
-            PropVariantInit(&v);
-            hr = IPropertyStore_GetValue(props, &PKEY_AudioEndpoint_FormFactor, &v);
-            if (SUCCEEDED(hr))
-            {
-                switch (v.uintVal)
-                {
-                    case Headphones:
-                    case Headset:
-                        aout->current_sink_info.headphones = true;
-                        break;
-                }
-                PropVariantClear(&v);
-            }
-            IPropertyStore_Release(props);
+            case Headphones:
+            case Headset:
+                aout->current_sink_info.headphones = true;
+                break;
+            default:
+                break;
         }
     }
 
@@ -1339,6 +1364,34 @@ static void Stop(audio_output_t *aout)
 }
 
 static void Close(vlc_object_t *);
+
+#define MM_PASSTHROUGH_TEXT N_("Dolby and DTS audio")
+#define MM_PASSTHROUGH_LONGTEXT N_( \
+    "Whether to send Dolby and DTS audio as it is over HDMI or S/PDIF, which a " \
+    "receiver or a soundbar needs to play Dolby Atmos. The automatic mode does " \
+    "so with digital outputs only. The audio is decoded by the player when the " \
+    "device does not support it.")
+static const int pi_mmdevice_passthrough_values[] = {
+    MM_PASSTHROUGH_AUTO,
+    MM_PASSTHROUGH_ENABLED_HD,
+    MM_PASSTHROUGH_ENABLED,
+    MM_PASSTHROUGH_DISABLED,
+};
+static const char *const ppsz_mmdevice_passthrough_texts[] = {
+    N_("Auto"),
+    N_("Send to the device (Atmos)"),
+    N_("Send to the device (AC-3 and DTS only)"),
+    N_("Decode on this computer"),
+};
+
+static int PassthroughCallback(vlc_object_t *obj, char const *name,
+                               vlc_value_t oldval, vlc_value_t newval, void *data)
+{
+    if (oldval.i_int != newval.i_int)
+        aout_RestartRequest((audio_output_t *)obj, true);
+    (void) name; (void) data;
+    return VLC_SUCCESS;
+}
 
 static int Open(vlc_object_t *obj)
 {
@@ -1406,6 +1459,14 @@ static int Open(vlc_object_t *obj)
         return VLC_EGENERIC;
     }
 
+    var_Create(aout, "mmdevice-passthrough", VLC_VAR_INTEGER | VLC_VAR_DOINHERIT);
+    var_Change(aout, "mmdevice-passthrough", VLC_VAR_SETTEXT, _("Dolby and DTS audio"));
+    for (size_t i = 0; i < ARRAY_SIZE(pi_mmdevice_passthrough_values); i++)
+        var_Change(aout, "mmdevice-passthrough", VLC_VAR_ADDCHOICE,
+                   (vlc_value_t) { .i_int = pi_mmdevice_passthrough_values[i] },
+                   vlc_gettext(ppsz_mmdevice_passthrough_texts[i]));
+    var_AddCallback(aout, "mmdevice-passthrough", PassthroughCallback, NULL);
+
     aout->start = Start;
     aout->stop = Stop;
     aout->play = Play;
@@ -1429,6 +1490,13 @@ static void Close(vlc_object_t *obj)
 {
     audio_output_t *aout = (audio_output_t *)obj;
     aout_sys_t *sys = aout->sys;
+
+    /* not there yet if Open() failed */
+    if (var_Type(aout, "mmdevice-passthrough") != 0)
+    {
+        var_DelCallback(aout, "mmdevice-passthrough", PassthroughCallback, NULL);
+        var_Destroy(aout, "mmdevice-passthrough");
+    }
 
     vlc_mutex_lock(&sys->lock);
     wchar_t *previous = atomic_exchange(&sys->device_name, NULL);
@@ -1551,21 +1619,6 @@ error:
 }
 
 VLC_CONFIG_STRING_ENUM(ReloadAudioDevices)
-
-#define MM_PASSTHROUGH_TEXT N_( \
-    "HDMI/SPDIF audio passthrough")
-#define MM_PASSTHROUGH_LONGTEXT N_( \
-    "Change this value if you have issue with HD codecs when using a HDMI receiver.")
-static const int pi_mmdevice_passthrough_values[] = {
-    MM_PASSTHROUGH_DISABLED,
-    MM_PASSTHROUGH_ENABLED,
-    MM_PASSTHROUGH_ENABLED_HD,
-};
-static const char *const ppsz_mmdevice_passthrough_texts[] = {
-    N_("Disabled"),
-    N_("Enabled (AC3/DTS only)"),
-    N_("Enabled"),
-};
 
 #define DEVICE_TEXT N_("Output device")
 #define DEVICE_LONGTEXT N_("Select your audio output device")

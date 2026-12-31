@@ -420,6 +420,9 @@ void VLCMenuBar::AudioMenu( QMenu * current )
             current->addMenu( new CheckableListMenu(qtr( "&Stereo Mode" ), THEMIM->getAudioStereoMode(), QActionGroup::ExclusionPolicy::Exclusive, current) );
         else
             current->addMenu( new CheckableListMenu(qtr( "&Mix Mode" ), mix_mode, QActionGroup::ExclusionPolicy::Exclusive, current) );
+        VLCVarChoiceModel *passthrough = THEMIM->getAudioPassthrough();
+        if (passthrough->rowCount() != 0)
+            current->addMenu( new CheckableListMenu(qtr( "&Dolby and DTS Audio" ), passthrough, QActionGroup::ExclusionPolicy::Exclusive, current) );
         current->addSeparator();
 
         current->addMenu( new CheckableListMenu(qtr( "&Visualizations" ), THEMIM->getAudioVisualizations(), QActionGroup::ExclusionPolicy::Exclusive, current) );
