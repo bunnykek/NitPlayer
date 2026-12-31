@@ -42,6 +42,11 @@
 #include <string.h>
 #include <assert.h>
 
+#ifdef _WIN32
+# include <windows.h>
+# include <mmsystem.h>
+#endif
+
 #include <vlc_vout.h>
 
 #include <vlc_filter.h>
@@ -216,7 +221,9 @@ static inline void VoutResetChronoLocked(vout_thread_sys_t *sys)
     vlc_queuedmutex_assert(&sys->display_lock);
 
     /* Arbitrary initial time */
-    vout_chrono_Init(&sys->chrono.render, 5, VLC_TICK_FROM_MS(10));
+    /* Short enough to recover quickly from the slow pictures of the start:
+     * pictures are dropped for as long as the estimate is too high. */
+    vout_chrono_Init(&sys->chrono.render, 3, VLC_TICK_FROM_MS(10));
     vout_chrono_Init(&sys->chrono.static_filter, 4, VLC_TICK_FROM_MS(0));
 }
 
@@ -2160,6 +2167,13 @@ static void *Thread(void *object)
 
     vlc_thread_set_name("vlc-vout");
 
+#if defined(_WIN32) && WINAPI_FAMILY_PARTITION(WINAPI_PARTITION_DESKTOP)
+    /* Waits end on a tick of the system timer, every 15.6 ms by default. That
+     * is longer than a picture lasts at high frame rates: they would be shown
+     * late and the next ones dropped. */
+    const bool fine_timer = timeBeginPeriod(1) == TIMERR_NOERROR;
+#endif
+
     vlc_tick_t deadline = VLC_TICK_INVALID;
 
     for (;;) {
@@ -2181,6 +2195,11 @@ static void *Thread(void *object)
 
         vout_SetInterlacingState(&vout->obj, &sys->interlacing, picture_interlaced);
     }
+
+#if defined(_WIN32) && WINAPI_FAMILY_PARTITION(WINAPI_PARTITION_DESKTOP)
+    if (fine_timer)
+        timeEndPeriod(1);
+#endif
     return NULL;
 }
 
