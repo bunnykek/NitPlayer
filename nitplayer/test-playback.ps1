@@ -14,10 +14,10 @@ param(
 )
 $log = Join-Path $OutDir "$Name.log"
 Remove-Item $log -ErrorAction SilentlyContinue
-$vlcArgs = @('-I', $Interface, '--no-one-instance', '--ignore-config', '--no-qt-privacy-ask', '--no-video-title-show',
+$vlcArgs = @('-I', $Interface, '--no-one-instance', '--ignore-config', '--no-qt-privacy-ask', '--no-qt-updates-notif', '--no-video-title-show',
              '-vv', '--file-logging', "--logfile=`"$log`"", "--start-time=$Start", "--run-time=$Seconds",
              '--no-audio', '--play-and-exit') + $Options + @("`"$File`"", 'vlc://quit')
-$p = Start-Process -FilePath $Player -ArgumentList $vlcArgs -PassThru -WindowStyle Hidden
+$p = Start-Process -FilePath $Player -ArgumentList $vlcArgs -PassThru -WindowStyle $(if ($Interface -eq 'dummy') { 'Hidden' } else { 'Normal' })
 $null = $p.Handle   # keeps the exit code readable
 $loaded = $false
 $deadline = (Get-Date).AddSeconds($Seconds + 20)
