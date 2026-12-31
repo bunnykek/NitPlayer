@@ -1,0 +1,61 @@
+From: NitPlayer authors
+Subject: [PATCH] shaders/sampling: don't name a variable like an HLSL function
+
+GLSL calls it fract(), so "frac" is a fine name there. Translated to HLSL it
+hides the function that computes it, and the bicubic, hermite and distortion
+shaders fail to compile on Direct3D 11.
+---
+--- a/src/shaders/sampling.c
++++ b/src/shaders/sampling.c
+@@ -337,15 +337,15 @@
+     {                                               \
+     vec2 pos = $pos;                                \
+     vec2 size = vec2(textureSize($tex, 0));         \
+-    vec2 frac  = fract(pos * size + vec2(0.5));     \
+-    vec2 frac2 = frac * frac;                       \
+-    vec2 inv   = vec2(1.0) - frac;                  \
++    vec2 fpos  = fract(pos * size + vec2(0.5));     \
++    vec2 frac2 = fpos * fpos;                       \
++    vec2 inv   = vec2(1.0) - fpos;                  \
+     vec2 inv2  = inv * inv;                         \
+     /* compute filter weights directly */           \
+     vec2 w0 = 1.0/6.0 * inv2 * inv;                 \
+-    vec2 w1 = 2.0/3.0 - 0.5 * frac2 * (2.0 - frac); \
++    vec2 w1 = 2.0/3.0 - 0.5 * frac2 * (2.0 - fpos); \
+     vec2 w2 = 2.0/3.0 - 0.5 * inv2  * (2.0 - inv);  \
+-    vec2 w3 = 1.0/6.0 * frac2 * frac;               \
++    vec2 w3 = 1.0/6.0 * frac2 * fpos;               \
+     vec4 g = vec4(w0 + w1, w2 + w3);                \
+     vec4 h = vec4(w1, w3) / g + inv.xyxy;           \
+     h.xy -= vec2(2.0);                              \
+@@ -381,8 +381,8 @@
+     {                                                    \
+     vec2 pos  = $pos;                                    \
+     vec2 size = vec2(textureSize($tex, 0));              \
+-    vec2 frac = fract(pos * size + vec2(0.5));           \
+-    pos += $pt * (smoothstep(0.0, 1.0, frac) - frac);    \
++    vec2 fpos = fract(pos * size + vec2(0.5));           \
++    pos += $pt * (smoothstep(0.0, 1.0, fpos) - fpos);    \
+     color = ${float:scale} * textureLod($tex, pos, 0.0); \
+     }
+ 
+@@ -1189,14 +1189,14 @@
+     vec2 pt = $pt;                                          \
+     @if (params->bicubic) {                                 \
+         vec2 size = vec2(textureSize($tex, 0));             \
+-        vec2 frac  = fract(pos * size + vec2(0.5));         \
+-        vec2 frac2 = frac * frac;                           \
+-        vec2 inv   = vec2(1.0) - frac;                      \
++        vec2 fpos  = fract(pos * size + vec2(0.5));         \
++        vec2 frac2 = fpos * fpos;                           \
++        vec2 inv   = vec2(1.0) - fpos;                      \
+         vec2 inv2  = inv * inv;                             \
+         vec2 w0 = 1.0/6.0 * inv2 * inv;                     \
+-        vec2 w1 = 2.0/3.0 - 0.5 * frac2 * (2.0 - frac);     \
++        vec2 w1 = 2.0/3.0 - 0.5 * frac2 * (2.0 - fpos);     \
+         vec2 w2 = 2.0/3.0 - 0.5 * inv2  * (2.0 - inv);      \
+-        vec2 w3 = 1.0/6.0 * frac2 * frac;                   \
++        vec2 w3 = 1.0/6.0 * frac2 * fpos;                   \
+         vec4 g = vec4(w0 + w1, w2 + w3);                    \
+         vec4 h = vec4(w1, w3) / g + inv.xyxy;               \
+         h.xy -= vec2(2.0);                                  \

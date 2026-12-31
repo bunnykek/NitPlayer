@@ -22,6 +22,10 @@ endif
 
 ifdef HAVE_WIN32
 DEPS_libplacebo += winpthreads $(DEPS_winpthreads)
+ifndef HAVE_WINSTORE
+PLACEBOCONF += -Dd3d11=enabled
+DEPS_libplacebo += spirv-cross $(DEPS_spirv-cross)
+endif
 endif
 
 # We don't want vulkan on darwin for now
@@ -42,6 +46,8 @@ libplacebo: $(PLACEBO_ARCHIVE) .sum-libplacebo
 	$(APPLY) $(SRC)/libplacebo/0001-meson-allow-overriding-python3-path.patch
 	$(APPLY) $(SRC)/libplacebo/0001-meson-look-for-glslang-in-the-Vulkan-SDK-too.patch
 	$(APPLY) $(SRC)/libplacebo/0001-convert-print-the-integers-without-std-to_chars-when.patch
+	$(APPLY) $(SRC)/libplacebo/0001-d3d11-accept-a-static-SPIRV-Cross.patch
+	$(APPLY) $(SRC)/libplacebo/0002-shaders-sampling-don-t-name-a-variable-like-an-HLSL-function.patch
 	$(MOVE)
 
 .libplacebo: libplacebo crossfile.meson .python-venv
