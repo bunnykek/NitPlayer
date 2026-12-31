@@ -534,6 +534,10 @@ void vlc_placebo_frame_DoviMetadata(struct pl_frame *frame, const picture_t *pic
                                                scale * src->source_min_pq);
     frame->color.hdr.max_luma = pl_hdr_rescale(PL_HDR_PQ, PL_HDR_NITS,
                                                scale * src->source_max_pq);
+#if PL_API_VER >= 257
+    frame->color.hdr.max_pq_y = scale * src->scene.max_pq;
+    frame->color.hdr.avg_pq_y = scale * src->scene.avg_pq;
+#endif
 }
 
 enum pl_chroma_location vlc_placebo_ChromaLoc(const video_format_t *fmt)

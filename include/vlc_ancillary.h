@@ -273,6 +273,14 @@ typedef struct vlc_video_dovi_metadata_t
         uint64_t dz_slope;
         uint64_t dz_threshold;
     } nlq[3];
+
+    /* Brightness of the current scene (level 1), 12-bit PQ values.
+     * All zero if unknown. */
+    struct {
+        uint16_t min_pq;
+        uint16_t max_pq;
+        uint16_t avg_pq;
+    } scene;
 } vlc_video_dovi_metadata_t;
 
 /**

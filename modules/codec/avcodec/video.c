@@ -1144,6 +1144,16 @@ static void map_dovi_metadata( vlc_video_dovi_metadata_t *out,
     const AVDOVIColorMetadata *color = av_dovi_get_color( data );
     out->bl_bit_depth = hdr->bl_bit_depth;
     out->el_bit_depth = hdr->el_bit_depth;
+    out->scene.min_pq = out->scene.max_pq = out->scene.avg_pq = 0;
+#if LIBAVUTIL_VERSION_CHECK( 59, 12, 100 )
+    const AVDOVIDmData *scene = av_dovi_find_level( data, 1 );
+    if( scene )
+    {
+        out->scene.min_pq = scene->l1.min_pq;
+        out->scene.max_pq = scene->l1.max_pq;
+        out->scene.avg_pq = scene->l1.avg_pq;
+    }
+#endif
     out->coef_log2_denom = hdr->coef_log2_denom;
     out->nlq_method_idc = (enum vlc_dovi_nlq_method_t) vdm->nlq_method_idc;
     for( size_t i = 0; i < ARRAY_SIZE( out->nonlinear_offset ); i++ )
