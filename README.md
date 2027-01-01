@@ -39,6 +39,8 @@ and plays everything that VLC plays.
 - Atmos on speakers and headphones needs *Dolby Atmos* as the spatial sound of the device
   in the settings of Windows, and the Dolby Digital Plus decoder of Windows, which some
   computers lack. Otherwise, the sound is decoded to 5.1.
+- Some Bluetooth headphones stay silent in every program when Windows uses Dolby Atmos
+  with them, because their connection is limited to 44.1 kHz. Use a cable instead.
 - TrueHD Atmos tracks have no height objects on speakers and headphones: Windows cannot
   decode them. They are sent as they are over HDMI.
 - The player decodes to 5.1 while the equalizer or another audio filter is on, and while
