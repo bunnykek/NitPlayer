@@ -289,6 +289,8 @@ void PlayerControllerPrivate::UpdateVouts(vout_thread_t **vouts, size_t i_vouts,
     m_deinterlaceMode.resetObject( main_vout );
     m_dolbyVision.resetObject( main_vout );
     m_hdrOutput.resetObject( main_vout );
+    m_rangeInfo.resetObject( main_vout );
+    emit q->videoFormatChanged();
     m_autoscale.resetObject( main_vout );
 
     emit q->voutListChanged(vouts, i_vouts);
@@ -409,6 +411,8 @@ static void on_player_state_changed(vlc_player_t *, enum vlc_player_state state,
             that->m_audioStereoMode.resetObject( aout.get() );
             that->m_audioMixMode.resetObject( aout.get() );
             that->m_audioPassthrough.resetObject( aout.get() );
+            that->m_streamInfo.resetObject( aout.get() );
+            emit q->audioFormatChanged();
             that->m_audioVisualization.resetObject( aout.get() );
             break;
         }
@@ -425,6 +429,8 @@ static void on_player_state_changed(vlc_player_t *, enum vlc_player_state state,
             that->m_audioStereoMode.resetObject((audio_output_t*)nullptr);
             that->m_audioMixMode.resetObject((audio_output_t*)nullptr);
             that->m_audioPassthrough.resetObject((audio_output_t*)nullptr);
+            that->m_streamInfo.resetObject((audio_output_t*)nullptr);
+            emit q->audioFormatChanged();
             that->m_audioVisualization.resetObject((audio_output_t*)nullptr);
 
             /* reset the state on stop */
@@ -1211,10 +1217,12 @@ PlayerControllerPrivate::PlayerControllerPrivate(PlayerController *playercontrol
     , m_deinterlaceMode((vout_thread_t*)nullptr, "deinterlace-mode")
     , m_dolbyVision((vout_thread_t*)nullptr, "dolby-vision")
     , m_hdrOutput((vout_thread_t*)nullptr, "hdr-output")
+    , m_rangeInfo((vout_thread_t*)nullptr, "range-info")
     , m_autoscale((vout_thread_t*)nullptr, "autoscale")
     , m_audioStereoMode((audio_output_t*)nullptr, "stereo-mode")
     , m_audioMixMode((audio_output_t*)nullptr, "mix-mode")
     , m_audioPassthrough((audio_output_t*)nullptr, "mmdevice-passthrough")
+    , m_streamInfo((audio_output_t*)nullptr, "stream-info")
     , m_audioDeviceList(m_player)
     , m_audioVisualization((audio_output_t*)nullptr, "visual")
     , m_rendererManager(p_intf, m_player)
@@ -1229,6 +1237,8 @@ PlayerControllerPrivate::PlayerControllerPrivate(PlayerController *playercontrol
 
     QObject::connect( &m_autoscale, &QVLCBool::valueChanged, q_ptr, &PlayerController::autoscaleChanged );
     QObject::connect( &m_audioVisualization, &VLCVarChoiceModel::hasCurrentChanged, q_ptr, &PlayerController::hasAudioVisualizationChanged );
+    QObject::connect( &m_rangeInfo, &QVLCInteger::valueChanged, q_ptr, &PlayerController::videoFormatChanged );
+    QObject::connect( &m_streamInfo, &QVLCInteger::valueChanged, q_ptr, &PlayerController::audioFormatChanged );
 
     m_time_timer.setSingleShot( true );
     m_time_timer.setTimerType( Qt::PreciseTimer );
@@ -1852,6 +1862,153 @@ bool PlayerController::hasAudioVisualization() const
 {
     Q_D(const PlayerController);
     return d->m_audioVisualization.hasCurrent();
+}
+
+// What the video output tells about the dynamic range
+
+QString PlayerController::getVideoFormatText() const
+{
+    Q_D(const PlayerController);
+    const int64_t info = d->m_rangeInfo.getValue();
+    QString name;
+    switch (VOUT_RANGE_TYPE(info))
+    {
+    case VOUT_RANGE_DOVI:  name = QStringLiteral("Dolby Vision"); break;
+    case VOUT_RANGE_HDR10: name = QStringLiteral("HDR10"); break;
+    case VOUT_RANGE_HLG:   name = QStringLiteral("HLG"); break;
+    case VOUT_RANGE_SDR:
+        return (info & VOUT_RANGE_TO_HDR) ? QStringLiteral("SDR \u2192 HDR")
+                                          : QStringLiteral("SDR");
+    default:
+        return {};
+    }
+    if (info & VOUT_RANGE_TO_SDR)
+        name += QStringLiteral(" \u2192 SDR");
+    return name;
+}
+
+QString PlayerController::getVideoFormatDetails() const
+{
+    Q_D(const PlayerController);
+    const int64_t info = d->m_rangeInfo.getValue();
+    const int type = VOUT_RANGE_TYPE(info);
+    const int profile = VOUT_RANGE_DOVI_PROFILE(info);
+    QStringList lines;
+
+    if (type == VOUT_RANGE_DOVI)
+        lines << ((info & VOUT_RANGE_DOVI_EFFECT)
+                  ? qtr("Dolby Vision profile %1, processed by the Dolby extension")
+                  : qtr("Dolby Vision profile %1, processed by libplacebo")).arg(profile);
+    else if (type != 0 && profile != 0)
+        lines << qtr("The Dolby Vision data of this video (profile %1) is not used").arg(profile);
+
+    if (type == VOUT_RANGE_SDR)
+    {
+        if (info & VOUT_RANGE_TO_HDR)
+            lines << qtr("HDR is generated from SDR video");
+        else if (lines.isEmpty())
+            lines << qtr("Standard dynamic range video");
+    }
+    else if (info & VOUT_RANGE_TO_SDR)
+        lines << qtr("Shown in SDR: HDR is off in Windows or in the HDR output setting");
+    else if (info & VOUT_RANGE_TO_HDR)
+        lines << qtr("Shown in HDR");
+    return lines.join('\n');
+}
+
+// What the audio output tells about the stream
+
+static QString AudioCodecName(vlc_fourcc_t codec)
+{
+    switch (codec)
+    {
+    case VLC_CODEC_A52:    return QStringLiteral("Dolby Digital");
+    case VLC_CODEC_EAC3:   return QStringLiteral("Dolby Digital Plus");
+    case VLC_CODEC_TRUEHD: return QStringLiteral("Dolby TrueHD");
+    case VLC_CODEC_MLP:    return QStringLiteral("MLP");
+    case VLC_CODEC_DTS:    return QStringLiteral("DTS");
+    case VLC_CODEC_DTSHD:  return QStringLiteral("DTS-HD");
+    case VLC_CODEC_MP4A:   return QStringLiteral("AAC");
+    case VLC_CODEC_MP2:    return QStringLiteral("MP2");
+    case VLC_CODEC_MP3:    return QStringLiteral("MP3");
+    case VLC_CODEC_MPGA:   return QStringLiteral("MPEG");
+    case VLC_CODEC_FLAC:   return QStringLiteral("FLAC");
+    case VLC_CODEC_ALAC:   return QStringLiteral("ALAC");
+    case VLC_CODEC_OPUS:   return QStringLiteral("Opus");
+    case VLC_CODEC_VORBIS: return QStringLiteral("Vorbis");
+    default:
+        break;
+    }
+    if (aout_BitsPerSample(codec) != 0)
+        return QStringLiteral("PCM");
+    return qfu(vlc_fourcc_GetDescription(AUDIO_ES, codec));
+}
+
+static QString AudioChannelsName(int64_t info)
+{
+    const unsigned channels = AOUT_INFO_CHANNELS(info);
+    if (channels == 0)
+        return {};
+    if (info & AOUT_INFO_LFE)
+        return QStringLiteral("%1.1").arg(channels - 1);
+    switch (channels)
+    {
+    case 1:  return qtr("Mono");
+    case 2:  return qtr("Stereo");
+    default: return QStringLiteral("%1.0").arg(channels);
+    }
+}
+
+static QString AudioTrackName(int64_t info)
+{
+    const QString name = AudioCodecName(AOUT_INFO_CODEC(info));
+    const QString channels = AudioChannelsName(info);
+    return channels.isEmpty() ? name : name + ' ' + channels;
+}
+
+QString PlayerController::getAudioFormatText() const
+{
+    Q_D(const PlayerController);
+    const int64_t info = d->m_streamInfo.getValue();
+    if (info == 0)
+        return {};
+    if (!(info & AOUT_INFO_ATMOS))
+        return AudioTrackName(info);
+
+    const QString atmos = QStringLiteral("Dolby Atmos");
+    if ((info & AOUT_INFO_OBJECTS) ||
+        ((info & AOUT_INFO_UNDECODED) && !(info & AOUT_INFO_CORE)))
+        return atmos;
+    // the track has objects, but only its channels are played
+    const QString channels = AudioChannelsName(info);
+    return atmos + QStringLiteral(" \u2192 ")
+         + (channels.isEmpty() ? AudioCodecName(AOUT_INFO_CODEC(info)) : channels);
+}
+
+QString PlayerController::getAudioFormatDetails() const
+{
+    Q_D(const PlayerController);
+    const int64_t info = d->m_streamInfo.getValue();
+    if (info == 0)
+        return {};
+
+    QStringList lines;
+    const bool atmos = info & AOUT_INFO_ATMOS;
+    lines << (atmos ? qtr("%1 with Dolby Atmos").arg(AudioTrackName(info))
+                    : AudioTrackName(info));
+    if (info & AOUT_INFO_OBJECTS)
+        lines << qtr("Windows places the Atmos objects on your speakers or headphones");
+    else if (info & AOUT_INFO_CORE)
+        lines << qtr("Only the %1 part is sent to the audio device")
+                 .arg(AOUT_INFO_CODEC(info) == VLC_CODEC_DTSHD ? QStringLiteral("DTS")
+                                                               : QStringLiteral("Dolby Digital"));
+    else if (info & AOUT_INFO_UNDECODED)
+        lines << qtr("Sent to the audio device, which decodes it");
+    else if (atmos)
+        lines << qtr("Decoded by the player, without the Atmos objects");
+    else
+        lines << qtr("Decoded by the player");
+    return lines.join('\n');
 }
 
 void PlayerController::updatePosition()

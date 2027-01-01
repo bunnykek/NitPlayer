@@ -208,6 +208,51 @@ T.Pane {
                     x: (parent.width - width) / 2
                 }
             },
+            T.Label {
+                id: formatInfo
+
+                // What is played, like "Dolby Vision  |  Dolby Atmos"
+
+                readonly property real _availableWidth: pseudoRow.width
+                                                        - 2 * (Math.max(mediaTime.implicitWidth, mediaRemainingTime.implicitWidth)
+                                                               + VLCStyle.margin_normal)
+
+                text: [Player.videoFormatText, Player.audioFormatText].filter((s) => s.length > 0).join("  |  ")
+
+                visible: text.length > 0 &&
+                         ((parent === pseudoRow) ? (_availableWidth >= VLCStyle.dp(80, VLCStyle.scale))
+                                                 : (root.width >= VLCStyle.dp(640, VLCStyle.scale)))
+
+                color: mediaTime.color
+                font: timeTextMetrics.font
+                elide: Text.ElideRight
+                horizontalAlignment: Text.AlignHCenter
+
+                Layout.maximumWidth: implicitWidth
+
+                // a layout sets the width by itself
+                Binding {
+                    target: formatInfo
+                    property: "width"
+                    when: formatInfo.parent === pseudoRow
+                    value: Math.min(formatInfo.implicitWidth, formatInfo._availableWidth)
+                }
+
+                anchors.horizontalCenter: (parent === pseudoRow) ? parent.horizontalCenter : undefined
+                anchors.verticalCenter: (parent === pseudoRow) ? parent.verticalCenter : undefined
+
+                HoverHandler {
+                    id: formatInfoHover
+                }
+
+                Widgets.ToolTipExt {
+                    visible: formatInfoHover.hovered && text.length > 0
+                    delay: VLCStyle.delayToolTipAppear
+                    text: [Player.videoFormatDetails, Player.audioFormatDetails].filter((s) => s.length > 0).join("\n")
+
+                    x: (parent.width - width) / 2
+                }
+            },
             SliderBar {
                 id: trackPositionSlider
 
@@ -269,7 +314,7 @@ T.Pane {
             children: {
                 switch (textPosition) {
                 case ControlBar.TimeTextPosition.AboveSlider:
-                    return [mediaTime, mediaRemainingTime]
+                    return [mediaTime, formatInfo, mediaRemainingTime]
                 case ControlBar.TimeTextPosition.Hide:
                 case ControlBar.TimeTextPosition.LeftRightSlider:
                 default:
@@ -287,7 +332,7 @@ T.Pane {
                 case ControlBar.TimeTextPosition.AboveSlider:
                     return [trackPositionSlider]
                 case ControlBar.TimeTextPosition.LeftRightSlider:
-                    return [mediaTime, trackPositionSlider, mediaRemainingTime]
+                    return [mediaTime, trackPositionSlider, formatInfo, mediaRemainingTime]
                 default:
                     return []
                 }

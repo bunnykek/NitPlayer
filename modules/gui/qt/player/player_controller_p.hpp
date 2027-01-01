@@ -170,6 +170,7 @@ public:
     VLCVarChoiceModel m_deinterlaceMode;
     VLCVarChoiceModel m_dolbyVision;
     VLCVarChoiceModel m_hdrOutput;
+    QVLCInteger m_rangeInfo;
     QVLCBool m_autoscale;
     bool            m_hasVideo = false;
     bool            m_fullscreen = false;
@@ -180,6 +181,7 @@ public:
     VLCVarChoiceModel m_audioStereoMode;
     VLCVarChoiceModel m_audioMixMode;
     VLCVarChoiceModel m_audioPassthrough;
+    QVLCInteger     m_streamInfo;
     float           m_volume = 0.f;
     bool            m_muted = false;
     AudioDeviceModel m_audioDeviceList;

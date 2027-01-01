@@ -146,6 +146,11 @@ public:
                 return;
             }
             assert((type & VLC_VAR_CLASS) == VLCVarTypeTraits<BaseType>::var_type);
+
+            // before reading the value, so that no change is missed
+            var_Create(m_object->get(), qtu(m_property), VLCVarTypeTraits<BaseType>::var_type);
+            var_AddCallback(m_object->get(), qtu(m_property), value_modified, &cref);
+
             vlc_value_t currentvalue;
             if (var_Get(m_object->get(), qtu(m_property), &currentvalue) == VLC_SUCCESS)
             {
@@ -153,9 +158,6 @@ public:
                 m_value = VLCVarTypeTraits<BaseType>::fromValue(currentvalue);
                 emit derived->valueChanged( m_value );
             }
-
-            var_Create(m_object->get(), qtu(m_property), VLCVarTypeTraits<BaseType>::var_type);
-            var_AddCallback(m_object->get(), qtu(m_property), value_modified, &cref);
         }
     }
 

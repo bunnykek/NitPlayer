@@ -196,6 +196,12 @@ public:
     Q_PROPERTY(VLCVarChoiceModel* audioVisualization READ getAudioVisualizations CONSTANT FINAL)
     Q_PROPERTY(bool hasAudioVisualization READ hasAudioVisualization NOTIFY hasAudioVisualizationChanged FINAL)
 
+    //what is played and how, for instance "Dolby Vision" and "Dolby Atmos"
+    Q_PROPERTY(QString videoFormatText READ getVideoFormatText NOTIFY videoFormatChanged FINAL)
+    Q_PROPERTY(QString videoFormatDetails READ getVideoFormatDetails NOTIFY videoFormatChanged FINAL)
+    Q_PROPERTY(QString audioFormatText READ getAudioFormatText NOTIFY audioFormatChanged FINAL)
+    Q_PROPERTY(QString audioFormatDetails READ getAudioFormatDetails NOTIFY audioFormatChanged FINAL)
+
     //misc
     Q_PROPERTY(ABLoopState ABloopState READ getABloopState WRITE setABloopState NOTIFY ABLoopStateChanged FINAL)
     Q_PROPERTY(VLCTime ABLoopA READ getABLoopA NOTIFY ABLoopAChanged FINAL)
@@ -389,6 +395,11 @@ public slots:
     VLCVarChoiceModel* getAudioVisualizations();
     bool hasAudioVisualization() const;
 
+    QString getVideoFormatText() const;
+    QString getVideoFormatDetails() const;
+    QString getAudioFormatText() const;
+    QString getAudioFormatDetails() const;
+
 
     //misc
     bool isRecording() const;
@@ -475,6 +486,8 @@ signals:
     void volumeChanged( float );
     void soundMuteChanged( bool );
     void hasAudioVisualizationChanged( bool );
+    void videoFormatChanged();
+    void audioFormatChanged();
 
     //misc
     void recordingChanged( bool );
