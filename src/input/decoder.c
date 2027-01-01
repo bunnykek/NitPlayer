@@ -684,12 +684,17 @@ static int ModuleThread_UpdateAudioFormat( decoder_t *p_dec )
         p_aout = input_resource_GetAout( p_owner->p_resource );
         if( p_aout )
         {
+            vlc_fifo_Lock(p_owner->p_fifo);
+            const float rate = p_owner->output_rate;
+            vlc_fifo_Unlock(p_owner->p_fifo);
+
             const struct vlc_aout_stream_cfg cfg = {
                 .fmt = &format,
                 .profile = p_dec->fmt_out.i_profile,
                 .clock = p_owner->p_clock,
                 .str_id = p_owner->psz_id,
                 .replay_gain = &p_dec->fmt_out.audio_replay_gain,
+                .rate = rate,
             };
             p_astream = vlc_aout_stream_New( p_aout, &cfg );
             if( p_astream == NULL )
