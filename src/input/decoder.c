@@ -691,6 +691,7 @@ static int ModuleThread_UpdateAudioFormat( decoder_t *p_dec )
             const struct vlc_aout_stream_cfg cfg = {
                 .fmt = &format,
                 .profile = p_dec->fmt_out.i_profile,
+                .source = p_dec->fmt_in,
                 .clock = p_owner->p_clock,
                 .str_id = p_owner->psz_id,
                 .replay_gain = &p_dec->fmt_out.audio_replay_gain,

@@ -1363,6 +1363,7 @@ static int Start(audio_output_t *aout, audio_sample_format_t *restrict fmt)
 
     if (module != NULL)
     {
+        aout->current_sink_info.objects = sys->objects_playing;
         switch (GetFormFactor(sys->dev))
         {
             case Headphones:

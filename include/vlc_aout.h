@@ -264,11 +264,31 @@ struct audio_output
     struct {
         bool headphones; /**< Default to false, set it to true if the current
                               sink is using headphones */
+        bool objects; /**< Default to false, set it to true if the objects of
+                           Dolby Atmos are played */
     } current_sink_info;
     /**< Current sink information set by the module from the start() function */
 
     const struct vlc_audio_output_events *events;
 };
+
+/**
+ * \name Value of the "stream-info" variable of an audio output
+ *
+ * It tells what is played and how, for user interfaces. It is 0 when nothing is
+ * played. The low 32 bits are the codec of the track, see AOUT_INFO_CODEC().
+ * @{
+ */
+#define AOUT_INFO_CODEC(info)      ((vlc_fourcc_t)((info) & 0xffffffff))
+/** Number of channels of the track including the LFE one, 0 if not known */
+#define AOUT_INFO_CHANNELS(info)   ((unsigned)(((info) >> 32) & 0xff))
+#define AOUT_INFO_LFE              (INT64_C(1) << 40) /**< with an LFE channel */
+#define AOUT_INFO_ATMOS            (INT64_C(1) << 41) /**< track with Dolby Atmos */
+#define AOUT_INFO_UNDECODED        (INT64_C(1) << 42) /**< sent to the device as it is */
+#define AOUT_INFO_OBJECTS          (INT64_C(1) << 43) /**< the Atmos objects are played */
+#define AOUT_INFO_CORE             (INT64_C(1) << 44) /**< only the part of the stream
+                                                          that older devices know is sent */
+/** @} */
 
 /**
  * Report a new timing point

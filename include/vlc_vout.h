@@ -63,6 +63,25 @@ struct vout_thread_t {
 #define VOUT_ALIGN_VMASK        0x000C
 
 /**
+ * \name Value of the "range-info" variable of a video output
+ *
+ * It tells which dynamic range the video has and how it is shown, for user
+ * interfaces. It is 0 when this is not known.
+ * @{
+ */
+#define VOUT_RANGE_TYPE(info)      ((info) & 0xf)
+#define VOUT_RANGE_SDR             1
+#define VOUT_RANGE_HDR10           2
+#define VOUT_RANGE_HLG             3
+#define VOUT_RANGE_DOVI            4 /**< Dolby Vision, processed as such */
+#define VOUT_RANGE_TO_SDR          0x10 /**< HDR video that is output in SDR */
+#define VOUT_RANGE_TO_HDR          0x20 /**< HDR output, generated if the video is SDR */
+#define VOUT_RANGE_DOVI_EFFECT     0x40 /**< processed by the extension of Dolby */
+/** Dolby Vision profile of the video if it has any, processed or not */
+#define VOUT_RANGE_DOVI_PROFILE(info) (((info) >> 8) & 0xff)
+/** @} */
+
+/**
  * vout or spu_channel order
  */
 enum vlc_vout_order

@@ -97,6 +97,8 @@ struct vlc_aout_stream
     int                   input_profile;
     audio_sample_format_t input_format;
 
+    int64_t source_info; /* part of "stream-info" that tells about the track */
+
     /* Format used to configure the conversion filters. It is based on the
      * input_format but its fourcc can be different when the module is handling
      * codec passthrough. Indeed, in case of DTSHD->DTS or EAC3->AC3 fallback,
@@ -330,6 +332,64 @@ static void stream_Reset(vlc_aout_stream *stream)
     stream_ResetTimings(stream);
 }
 
+/* Describe a track for the "stream-info" variable. */
+static int64_t GetSourceInfo(const es_format_t *source,
+                             const audio_sample_format_t *fmt)
+{
+    if (source == NULL)
+        return 0;
+
+    vlc_fourcc_t codec = source->i_codec;
+    if (codec == VLC_CODEC_DTS && source->i_profile > 0)
+        codec = VLC_CODEC_DTSHD;
+    else if (codec == VLC_CODEC_A52 && source->i_profile > 0)
+        codec = VLC_CODEC_EAC3;
+
+    int64_t info = codec;
+    if (source->audio.i_chan_mode & AOUT_CHANMODE_JOC)
+        info |= AOUT_INFO_ATMOS;
+    if (fmt->channel_type != AUDIO_CHANNEL_TYPE_BITMAP)
+        return info;
+    /* streams that are not decoded may only have them in the track */
+    if (aout_FormatNbChannels(fmt) == 0 && fmt->i_channels == 0)
+        fmt = &source->audio;
+
+    unsigned channels = aout_FormatNbChannels(fmt);
+    bool lfe = fmt->i_physical_channels & AOUT_CHAN_LFE;
+    if (channels == 0)
+    {
+        channels = fmt->i_channels;
+        lfe = channels >= 6 && channels <= 8; /* as in the WAVE layouts */
+    }
+    info |= (int64_t)__MIN(channels, 0xff) << 32;
+    if (lfe)
+        info |= AOUT_INFO_LFE;
+    return info;
+}
+
+/* Tell user interfaces what is played and how. */
+static void stream_UpdateInfo(vlc_aout_stream *stream)
+{
+    audio_output_t *aout = aout_stream_aout(stream);
+    int64_t info = stream->source_info;
+
+    if (info == 0)
+        return;
+    if (aout->current_sink_info.objects)
+        info |= AOUT_INFO_OBJECTS;
+    else if (!AOUT_FMT_LINEAR(&stream->input_format))
+    {
+        /* the filters format has the codec that the module accepted */
+        const vlc_fourcc_t sent = stream->filter_format.i_format;
+
+        info |= AOUT_INFO_UNDECODED;
+        if ((sent == VLC_CODEC_A52 || sent == VLC_CODEC_DTS)
+         && sent != AOUT_INFO_CODEC(info))
+            info |= AOUT_INFO_CORE;
+    }
+    var_SetInteger(aout, "stream-info", info);
+}
+
 static int stream_OutputNew(vlc_aout_stream *stream)
 {
     audio_output_t *aout = aout_stream_aout(stream);
@@ -346,9 +406,12 @@ static int stream_OutputNew(vlc_aout_stream *stream)
         }
     }
 
-    return aout_OutputNew(aout, stream, &stream->mixer_format,
-                          stream->input_profile, &stream->filter_format,
-                          &stream->filters_cfg);
+    int ret = aout_OutputNew(aout, stream, &stream->mixer_format,
+                             stream->input_profile, &stream->filter_format,
+                             &stream->filters_cfg);
+    if (ret == 0)
+        stream_UpdateInfo(stream);
+    return ret;
 }
 
 /**
@@ -402,6 +465,7 @@ vlc_aout_stream * vlc_aout_stream_New(audio_output_t *p_aout,
     atomic_init(&stream->restart, 0);
     stream->input_profile = cfg->profile;
     stream->filter_format = stream->mixer_format = stream->input_format = *p_format;
+    stream->source_info = GetSourceInfo(cfg->source, p_format);
 
     stream->sync.clock = cfg->clock;
     stream->sync.clock_id = 0;
@@ -446,6 +510,7 @@ vlc_aout_stream * vlc_aout_stream_New(audio_output_t *p_aout,
         if (stream->filters == NULL)
         {
             aout_OutputDelete (p_aout);
+            var_SetInteger(p_aout, "stream-info", 0);
             vlc_audio_meter_Reset(&owner->meter, NULL);
 
 error:
@@ -484,6 +549,7 @@ void vlc_aout_stream_Delete (vlc_aout_stream *stream)
     if (stream->discontinuity.draining)
         stream_ResetDiscontinuity(stream);
 
+    var_SetInteger(aout, "stream-info", 0);
     free(stream);
 }
 
@@ -559,7 +625,11 @@ static int stream_CheckReady (vlc_aout_stream *stream)
          * left over by an audio visualization:
         input_resource_TerminatVout(MAGIC HERE); */
     }
-    return (stream->mixer_format.i_format) ? status : AOUT_DEC_FAILED;
+    if (stream->mixer_format.i_format)
+        return status;
+    if (unlikely(restart != 0))
+        var_SetInteger(aout, "stream-info", 0);
+    return AOUT_DEC_FAILED;
 }
 
 /**

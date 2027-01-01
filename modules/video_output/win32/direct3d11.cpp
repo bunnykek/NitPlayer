@@ -29,6 +29,7 @@
 #include <vlc_common.h>
 #include <vlc_plugin.h>
 #include <vlc_vout_display.h>
+#include <vlc_vout.h>
 
 #include <vlc/libvlc.h>
 #include <vlc/libvlc_picture.h>
@@ -191,6 +192,7 @@ typedef struct vout_display_sys_t
     vlc_tick_t               next_monitor_check = 0;
     bool                     broken = false; // could not apply a change
     const char               *notice = nullptr; // to show to the user
+    int64_t                  range_info = 0; // last value given to user interfaces
 
     // HDR mode in use
     enum d3d11_hdr           hdrMode = hdr_Auto;
@@ -798,19 +800,64 @@ static void ApplyChanges(vout_display_t *vd)
         msg_Err(vd, "failed to apply the change");
 }
 
+/* Find the video output, which has the variables that the user interfaces watch. */
+static vlc_object_t *FindVout(vout_display_t *vd, const char *var)
+{
+    vlc_object_t *obj = vlc_object_parent(vd);
+    while (obj != nullptr && var_Type(obj, var) == 0)
+        obj = vlc_object_parent(obj);
+    return obj;
+}
+
 /* Tell the user something on top of the video. */
 static void ShowNotice(vout_display_t *vd)
 {
     vout_display_sys_t *sys = static_cast<vout_display_sys_t *>(vd->sys);
     if (likely(sys->notice == nullptr))
         return;
-    for (vlc_object_t *obj = vlc_object_parent(vd); obj != nullptr; obj = vlc_object_parent(obj))
-        if (var_Type(obj, "display-notice") != 0)
-        {
-            var_SetString(obj, "display-notice", sys->notice);
-            break;
-        }
+    vlc_object_t *vout = FindVout(vd, "display-notice");
+    if (vout != nullptr)
+        var_SetString(vout, "display-notice", sys->notice);
     sys->notice = nullptr;
+}
+
+/* Tell user interfaces how the video is shown. */
+static void UpdateRangeInfo(vout_display_t *vd)
+{
+    vout_display_sys_t *sys = static_cast<vout_display_sys_t *>(vd->sys);
+    int64_t info;
+
+    if (sys->doviProc != nullptr)
+    {
+        info = VOUT_RANGE_DOVI;
+        if (D3D11_DoviUsesEffect(sys->doviProc))
+            info |= VOUT_RANGE_DOVI_EFFECT;
+    }
+    else if (vd->source->transfer == TRANSFER_FUNC_SMPTE_ST2084)
+        info = VOUT_RANGE_HDR10;
+    else if (vd->source->transfer == TRANSFER_FUNC_HLG)
+        info = VOUT_RANGE_HLG;
+    else
+        info = VOUT_RANGE_SDR;
+
+    // Windows converts HDR output by itself for a display that is in SDR
+    const bool hdr = sys->monitor.Get().hdr &&
+                     (sys->display.transfer == TRANSFER_FUNC_SMPTE_ST2084 ||
+                      sys->display.transfer == TRANSFER_FUNC_HLG);
+    if (info != VOUT_RANGE_SDR)
+        info |= hdr ? VOUT_RANGE_TO_HDR : VOUT_RANGE_TO_SDR;
+    else if (sys->tonemapProc != nullptr)
+        info |= VOUT_RANGE_TO_HDR;
+
+    if (vd->source->dovi.version_major != 0)
+        info |= (int64_t)vd->source->dovi.profile << 8;
+
+    if (likely(info == sys->range_info))
+        return;
+    sys->range_info = info;
+    vlc_object_t *vout = FindVout(vd, "range-info");
+    if (vout != nullptr)
+        var_SetInteger(vout, "range-info", info);
 }
 
 static int OpenGeneric(vout_display_t *vd,
@@ -1358,6 +1405,7 @@ static void Prepare(vout_display_t *vd, picture_t *picture,
     }
     d3d11_device_unlock( sys->d3d_dev );
     ShowNotice(vd);
+    UpdateRangeInfo(vd);
 }
 
 static void Display(vout_display_t *vd, picture_t *picture)

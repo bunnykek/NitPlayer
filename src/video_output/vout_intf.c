@@ -343,6 +343,9 @@ void vout_CreateVars( vout_thread_t *p_vout )
     CreateChoiceVar( p_vout, "hdr-output", _("HDR output"),
                      p_hdr_output_values, ARRAY_SIZE(p_hdr_output_values) );
 
+    /* Dynamic range of the video, see VOUT_RANGE_TYPE() */
+    var_Create( p_vout, "range-info", VLC_VAR_INTEGER );
+
     /* Text that the display module wants to tell the user */
     var_Create( p_vout, "display-notice", VLC_VAR_STRING );
 

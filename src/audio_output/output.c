@@ -293,6 +293,9 @@ audio_output_t *aout_New (vlc_object_t *parent)
     var_Create (aout, "device", VLC_VAR_STRING);
     var_AddCallback (aout, "device", var_CopyDevice, parent);
 
+    /* What is played, see AOUT_INFO_CODEC() */
+    var_Create (aout, "stream-info", VLC_VAR_INTEGER);
+
     aout->events = &aout_events;
 
     /* Audio output module initialization */
@@ -780,6 +783,7 @@ int aout_OutputNew(audio_output_t *aout, vlc_aout_stream *stream,
         aout_UpdateStereoMode(aout, stereo_mode, fmt, filters_cfg);
 
     aout->current_sink_info.headphones = false;
+    aout->current_sink_info.objects = false;
 
     vlc_mutex_lock(&owner->lock);
     /* XXX: Remove when aout/stream support is complete (in all modules) */

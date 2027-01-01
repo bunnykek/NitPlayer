@@ -2093,6 +2093,15 @@ static int vout_Start(vout_thread_sys_t *vout, vlc_video_context *vctx, const vo
         goto error;
     }
 
+    /* From the format of the video. The display module may know better and
+     * change it afterwards. */
+    int64_t range = VOUT_RANGE_SDR;
+    if (sys->original.transfer == TRANSFER_FUNC_SMPTE_ST2084)
+        range = VOUT_RANGE_HDR10;
+    else if (sys->original.transfer == TRANSFER_FUNC_HLG)
+        range = VOUT_RANGE_HLG;
+    var_SetInteger(&vout->obj, "range-info", range);
+
     sys->display = vout_OpenWrapper(&vout->obj, sys->splitter_name, &dcfg,
                                     &sys->original, vctx);
     if (sys->display == NULL) {
