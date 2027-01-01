@@ -25,7 +25,11 @@ and plays everything that VLC plays.
   positions, height included, instead of a 5.1 mix.
 - **Dolby Atmos over HDMI**: Dolby Digital Plus streams with Atmos are announced as
   such to the receiver or soundbar, and high bit rate TrueHD is sent correctly.
+- **Format in the control bar**: see at a glance whether Dolby Vision, HDR or SDR is
+  shown, and whether the sound is Dolby Atmos or something else.
 - **Smoother high frame rate video**: far fewer late pictures at 120 fps.
+
+[FEATURES.md](FEATURES.md) describes all the changes.
 
 | Setting | Menu | Choices |
 |---|---|---|
