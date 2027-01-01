@@ -42,6 +42,7 @@
 #include <QDialogButtonBox>
 #include <QEvent>
 #include <QDate>
+#include <QImageReader>
 #include <QPushButton>
 
 #include <cassert>
@@ -92,7 +93,18 @@ AboutDialog::AboutDialog( qt_intf_t *_p_intf)
     setWindowModality( Qt::WindowModal );
 
     ui.version->setText( qtr( "Based on VLC" ) + " " VERSION_MESSAGE );
-    ui.title->setText("<html><head/><body><p><span style=\" font-size:26pt; color:#353535;\"> " APP_NAME " </span></p></body></html>");
+
+    // the logo has the name
+    QImageReader logo( ":/misc/logo.svg" );
+    const qreal dpr = devicePixelRatioF();
+    logo.setScaledSize( logo.size().scaled( QSizeF( 320 * dpr, 100 * dpr ).toSize(), Qt::KeepAspectRatio ) );
+    QPixmap pixmap = QPixmap::fromImageReader( &logo );
+    pixmap.setDevicePixelRatio( dpr );
+    if( !pixmap.isNull() )
+        ui.title->setPixmap( pixmap );
+    else
+        ui.title->setText( APP_NAME );
+    ui.title->setAccessibleName( APP_NAME );
 
     ui.MainBlabla->setText("<html><head/><body>" +
     qtr( "<p>NitPlayer is a free and open source media player with Dolby Vision support. It is based on <a href=\"https://www.videolan.org/vlc/\"><span style=\" text-decoration: underline; color:#0057ae;\">VLC media player</span></a>, made by the volunteers of the VideoLAN community.</p><p>It is an independent project, not affiliated with or endorsed by VideoLAN or Dolby Laboratories. VLC is a trademark of VideoLAN. Dolby, Dolby Vision and Dolby Atmos are trademarks of Dolby Laboratories.</p>" ) +

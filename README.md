@@ -1,6 +1,6 @@
-# NitPlayer
-
-<img src="modules/gui/qt/pixmaps/misc/cone.svg" width="128" align="right" alt="">
+<h1 align="center">
+  <img src="modules/gui/qt/pixmaps/misc/logo.svg" width="560" alt="NitPlayer">
+</h1>
 
 A free and open source media player for Windows that plays **Dolby Vision** and
 **Dolby Atmos**. It is a fork of [VLC media player](https://www.videolan.org/vlc/),
