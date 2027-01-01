@@ -102,7 +102,9 @@ Widgets.GridItem {
 
             visible: root.showNewIndicator
 
-            source: VLCStyle.newIndicator
+            source: SVGColorImage.colorize(VLCStyle.newIndicator)
+                .accent(image.Theme.accent)
+                .uri()
         }
 
         Widgets.VideoQualityLabels {

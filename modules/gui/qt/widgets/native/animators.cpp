@@ -20,11 +20,11 @@
 
 #include "animators.hpp"
 #include "qt.hpp"
-#include "util/imagehelper.hpp"
+#include "util/colorizedsvgicon.hpp"
 
 #include <QAbstractItemView>
+#include <QWidget>
 
-class QWidget;
 
 BasicAnimator::BasicAnimator( QObject *parent )
     : QAbstractAnimation( parent ), current_frame( 0 )
@@ -48,7 +48,8 @@ PixmapAnimator::PixmapAnimator(QWidget *parent, QList<QString> frames, int width
     : BasicAnimator( parent )
 {
     foreach( QString name, frames )
-        pixmaps.append( ImageHelper::loadSvgToPixmap( name, width, height ) );
+        pixmaps.append( ColorizedSvgIcon::colorizedIconForWidget( name, parent )
+                            .pixmap( QSize( width, height ), parent->devicePixelRatioF() ) );
     currentPixmap = pixmaps.at( 0 );
     setFps( frames.count() ); /* default to 1 sec loop */
 }

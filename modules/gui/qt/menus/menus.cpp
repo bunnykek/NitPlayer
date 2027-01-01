@@ -399,8 +399,8 @@ void VLCMenuBar::VolumeEntries( QMenu *current )
 {
     current->addSeparator();
 
-    current->addAction( QIcon( ":/menu/volume-high.svg" ), qtr( "&Increase Volume" ), THEMIM, &PlayerController::setVolumeUp );
-    current->addAction( QIcon( ":/menu/volume-low.svg" ), qtr( "&Decrease Volume" ), THEMIM, &PlayerController::setVolumeDown );
+    current->addAction( ColorizedSvgIcon::colorizedIconForWidget( ":/menu/volume-high.svg", current ), qtr( "&Increase Volume" ), THEMIM, &PlayerController::setVolumeUp );
+    current->addAction( ColorizedSvgIcon::colorizedIconForWidget( ":/menu/volume-low.svg", current ), qtr( "&Decrease Volume" ), THEMIM, &PlayerController::setVolumeDown );
     current->addAction( QIcon( ":/menu/volume-muted.svg" ), qtr( "&Mute" ), THEMIM, &PlayerController::toggleMuted );
 }
 

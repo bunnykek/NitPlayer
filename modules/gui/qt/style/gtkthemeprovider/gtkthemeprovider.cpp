@@ -29,6 +29,7 @@
 #include <vlc_common.h>
 #include <vlc_plugin.h>
 #include "../qtthemeprovider.hpp"
+#include "util/accent_color.hpp"
 #include <mutex>
 #include <functional>
 
@@ -196,28 +197,7 @@ static int updatePalette(vlc_qt_theme_provider_t* obj)
     GdkRGBA accent;
 
     {
-        QColor qcAccent;
-
-        char* accentColor = var_InheritString(obj, "qt-accent-color");
-        assert(accentColor);
-
-        if (!strcmp(accentColor, "default"))
-        {
-            qcAccent = QColor( isDark ? "#FF8800" : "#FF610A" );
-        }
-        else if (!strcmp(accentColor, "system"))
-        {
-            assert(qApp);
-            const auto palette = qApp->palette();
-            qcAccent = palette.color(QPalette::Normal, QPalette::Accent);
-        }
-        else
-        {
-            qcAccent = QColor(accentColor);
-        }
-
-        free(accentColor);
-
+        const QColor qcAccent = AccentColor::resolve(obj, isDark);
         gdk_rgba_parse(&accent, qcAccent.name(QColor::HexRgb).toLatin1().constData());
     }
 

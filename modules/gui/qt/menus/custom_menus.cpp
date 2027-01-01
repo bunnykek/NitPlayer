@@ -99,8 +99,8 @@ RendererMenu::RendererMenu( QMenu* parent, qt_intf_t* intf, PlayerController* pl
         }
         QProgressBar::chunk:horizontal {
             background: qlineargradient(x1: 0, y1: 0.5, x2: 1, y2: 0.5,
-                        stop: 0 white, stop: 0.4 orange, stop: 0.6 orange, stop: 1 white);
-        })RAW") );
+                        stop: 0 white, stop: 0.4 %1, stop: 0.6 %1, stop: 1 white);
+        })RAW").arg( palette().accent().color().name() ) );
     m_statusProgressBar->setRange( 0, 0 );
     m_statusProgressBar->setSizePolicy( QSizePolicy::MinimumExpanding, QSizePolicy::Maximum );
     statusWidget->layout()->addWidget( m_statusProgressBar );

@@ -304,6 +304,7 @@ libqt_plugin_la_SOURCES = \
 	playlist/playlist_model.cpp \
 	playlist/playlist_model.hpp \
 	playlist/playlist_model_p.hpp \
+	util/accent_color.hpp \
 	util/asynctask.hpp \
 	util/accessible_compat_attached.cpp util/accessible_compat_attached.hpp \
 	util/audio_device_model.cpp  \

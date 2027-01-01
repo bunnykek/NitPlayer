@@ -19,6 +19,7 @@
 #include "defaultthemeproviders.hpp"
 
 #include "qt.hpp"
+#include "util/accent_color.hpp"
 
 #include <QGuiApplication>
 #include <QPalette>
@@ -137,32 +138,10 @@ static int updatePalette(vlc_qt_theme_provider_t* obj)
 
     QPalette& palette = sys->m_palette;
 
-    QColor accent;
-    QColor accentPressed;
-    {
-        char* accentColor = var_InheritString(obj, "qt-accent-color");
-        assert(accentColor);
+    const QColor accent = AccentColor::resolve(obj, sys->m_isDark);
+    const QColor accentPressed = AccentColor::pressed(accent);
 
-        if (!strcmp(accentColor, "default"))
-        {
-            accent = QColor( sys->m_isDark ? "#FF8800" : "#FF610A" );
-            accentPressed = QColor( sys->m_isDark ? "#e67a30" : "#e65609" );
-        }
-        else if (!strcmp(accentColor, "system"))
-        {
-            accent = palette.color(QPalette::Normal, QPalette::Accent);
-            accentPressed = accent.lighter(150);
-        }
-        else
-        {
-            accent = QColor(accentColor);
-            accentPressed = accent.lighter(150);
-        }
-
-        free(accentColor);
-    }
-
-    QColor textOnAccent = Qt::white;
+    QColor textOnAccent = AccentColor::text(accent);
     QColor visualFocus =  sys->m_isDark ? Qt::white : Qt::black;
     QColor shadow = palette.color(QPalette::Normal, QPalette::Shadow);
     shadow.setAlphaF(0.22);

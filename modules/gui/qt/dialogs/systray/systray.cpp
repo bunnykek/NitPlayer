@@ -26,6 +26,7 @@
 #include "player/player_controller.hpp"
 #include "dialogs/dialogs_provider.hpp"
 #include "widgets/native/qvlcframe.hpp"
+#include "util/colorizedsvgicon.hpp"
 
 using namespace vlc::playlist;
 
@@ -193,7 +194,7 @@ void VLCSystray::update()
     VLCMenuBar::VolumeEntries( m_menu.get() );
     m_menu->addSeparator();
     m_menu->addAction(
-        QIcon(":/menu/file.svg"), qtr( "&Open Media" ),
+        ColorizedSvgIcon::colorizedIconForWidget(":/menu/file.svg", m_menu.get()), qtr( "&Open Media" ),
         THEDP, &DialogsProvider::openFileDialog);
 
     m_menu->addAction(

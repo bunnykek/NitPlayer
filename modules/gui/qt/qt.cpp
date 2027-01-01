@@ -316,7 +316,15 @@ static void ShowDialog   ( intf_thread_t *, int, int, intf_dialog_args_t * );
 #define PIP_MODE_LONGTEXT N_( "Picture-in-picture mode allows playing video contained in a smaller area so that the interface remains usable." )
 
 #define ACCENT_COLOR_TEXT N_( "Accent color" )
-#define ACCENT_COLOR_LONGTEXT N_( "Adjusts the accent color, special values are 'default' and 'system'." )
+#define ACCENT_COLOR_LONGTEXT N_( "Color of the sliders, the buttons and the selected items. " \
+    "On the command line and in the configuration file, this can also be any color, such as #3B8EEA." )
+static const char *const accent_color_values[] = {
+    "default", "blue", "teal", "green", "yellow", "orange", "red", "pink", "system",
+};
+static const char *const accent_color_texts[] = {
+    N_("Purple"), N_("Blue"), N_("Teal"), N_("Green"), N_("Yellow"), N_("Orange"),
+    N_("Red"), N_("Pink"), N_("Same as the system"),
+};
 
 static const int initial_prefs_view_list[] = { 0, 1, 2 };
 static const char *const initial_prefs_view_list_texts[] =
@@ -500,6 +508,7 @@ vlc_module_begin ()
     add_float_with_range( "qt-safe-area", 0, 0, 100.0, SAFE_AREA_TEXT, SAFE_AREA_LONGTEXT )
 
     add_string( "qt-accent-color", "default", ACCENT_COLOR_TEXT, ACCENT_COLOR_LONGTEXT )
+        change_string_list( accent_color_values, accent_color_texts )
 
     cannot_unload_broken_library()
 

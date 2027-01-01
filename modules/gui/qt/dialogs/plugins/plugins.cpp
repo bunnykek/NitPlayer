@@ -247,7 +247,7 @@ ExtensionTab::ExtensionTab( qt_intf_t *p_intf_ )
     QDialogButtonBox *buttonsBox = new QDialogButtonBox;
 
     // More information button
-    butMoreInfo = new QPushButton( QIcon( ":/menu/info.svg" ),
+    butMoreInfo = new QPushButton( ColorizedSvgIcon::colorizedIconForWidget( ":/menu/info.svg", this ),
                                    qtr( "More information..." ),
                                    this );
     connect( butMoreInfo, &QPushButton::clicked, this, &ExtensionTab::moreInformation );
@@ -340,7 +340,7 @@ AddonsTab::AddonsTab( qt_intf_t *p_intf_ ) : QVLCFrame( p_intf_ )
         auto button = new QToolButton( this );
 
         QString iconpath = QQmlFile::urlToLocalFileOrQrc(AddonsModel::getIconForType( type ));
-        button->setIcon( QIcon{ iconpath } );
+        button->setIcon( ColorizedSvgIcon::colorizedIconForWidget( iconpath, button ) );
         button->setText( label );
         button->setToolTip( ltooltip );
         button->setToolButtonStyle( Qt::ToolButtonTextBesideIcon );
@@ -1037,7 +1037,7 @@ QWidget *AddonItemDelegate::createEditor( QWidget *parent,
     editorWidget->setLayout( new QHBoxLayout() );
     editorWidget->layout()->setContentsMargins(0, 0, 0, 0);
 
-    infoButton = new QPushButton( QIcon( ":/menu/info.svg" ),
+    infoButton = new QPushButton( ColorizedSvgIcon::colorizedIconForWidget( ":/menu/info.svg", editorWidget ),
                                   qtr( "More information..." ) );
     connect( infoButton, &QPushButton::clicked, this, &AddonItemDelegate::showInfo );
     editorWidget->layout()->addWidget( infoButton );

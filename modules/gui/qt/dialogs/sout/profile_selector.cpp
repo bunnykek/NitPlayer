@@ -24,6 +24,8 @@
 #include "dialogs/sout/profiles.hpp"
 #include "dialogs/sout/sout.hpp"
 #include "util/soutchain.hpp"
+#include "util/color_svg_image_provider.hpp"
+#include "util/colorizedsvgicon.hpp"
 
 #include <QHBoxLayout>
 #include <QToolButton>
@@ -66,7 +68,7 @@ VLCProfileSelector::VLCProfileSelector( QWidget *_parent ): QWidget( _parent )
     layout->addWidget( deleteButton );
 
     QToolButton *newButton = new QToolButton( this );
-    newButton->setIcon( QIcon( ":/menu/profile_new.svg" ) );
+    newButton->setIcon( ColorizedSvgIcon::colorizedIconForWidget( ":/menu/profile_new.svg", newButton ) );
     newButton->setToolTip( qtr( "Create a new profile" ) );
     layout->addWidget(newButton);
 
@@ -646,9 +648,11 @@ void VLCProfileEditor::muxSelected()
     int textsize = QFontMetrics(ui.muxerwarning->font()).ascent();
     if( current->property("module").toString() == "avformat" )
         ui.muxerwarning->setText(
-                    QString( "<img src=\":/menu/info.svg\" width=%2 height=%2/> %1" )
+                    QString( "<img src=\"data:image/svg+xml;base64,%3\" width=%2 height=%2/> %1" )
                     .arg( qtr( "This muxer is not provided directly by VLC: It could be missing." ) )
                     .arg(textsize)
+                    .arg( QString::fromLatin1( colorizeSvg( QStringLiteral( ":/menu/info.svg" ),
+                        {{ QStringLiteral( COLOR_ACCENT_KEY ), palette().accent().color().name() }} ).first.toBase64() ) )
                     );
     else if ( !caps["muxers"].contains( current->property("module").toString() ) &&
               !caps["muxers"].contains( "mux_" + current->property("module").toString() ) )

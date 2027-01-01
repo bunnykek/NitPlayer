@@ -96,7 +96,8 @@ ColorizedSvgIcon::ColorizedSvgIcon(const QString& filename, const QColor color1,
 ColorizedSvgIcon ColorizedSvgIcon::colorizedIconForWidget(const QString &fileName, const QWidget *widget)
 {
     assert(widget);
-    return ColorizedSvgIcon(fileName, widget->palette().text().color());
+    const QPalette palette = widget->palette();
+    return ColorizedSvgIcon(fileName, palette.text().color(), {}, palette.accent().color());
 }
 
 QIconEngine *ColorizedSvgIcon::svgIconEngine()

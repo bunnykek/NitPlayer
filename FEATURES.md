@@ -96,6 +96,16 @@ extension is not installed.
 
 The command line interface has them too, as the `vdolby`, `vhdr` and `apass` commands.
 
+### Accent color
+
+The sliders, buttons, icons and selected items are purple. *Preferences > Interface >
+Accent color* changes them to blue, teal, green, yellow, orange, red, pink, or the color
+chosen in Windows. The new color is shown right away, in the menus and dialogs too, and
+each color has a shade for the dark theme and another one for the light theme.
+
+Any other color can be set on the command line or in the configuration file, for example
+`--qt-accent-color=#00C2FF`.
+
 ## Other changes
 
 - **Closes properly**: the process no longer stays in the background after the window is

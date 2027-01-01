@@ -463,6 +463,7 @@ protected:
 
     /* Pinned */
     bool                 m_pinVideoControls = false;
+    QString              m_accentColor;
     float                m_pinOpacity       = 1.0f;
 
     bool                 m_useGlobalShortcuts = true;
@@ -534,6 +535,8 @@ public slots:
     void setHasToolbarMenu( bool );
 
     void setPinVideoControls( bool );
+    /// change the accent color without saving it, see the "qt-accent-color" option
+    void setAccentColor( const QString& );
     void setPinOpacity( float );
 
     void setbgCone(bool);
@@ -595,6 +598,7 @@ signals:
     void intfDevicePixelRatioChanged();
 
     void pinVideoControlsChanged();
+    void accentColorChanged();
     void pinOpacityChanged();
 
     void hasAcrylicSurfaceChanged(bool);
@@ -627,6 +631,7 @@ signals:
 
 private:
     void loadPrefs(bool callSignals);
+    void updateApplicationPalette();
     void loadFromSettingsImpl(bool callSignals);
 };
 

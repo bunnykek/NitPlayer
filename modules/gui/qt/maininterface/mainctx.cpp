@@ -42,6 +42,7 @@
 #include "util/vlchotkeyconverter.hpp"
 #include "util/qt_dirs.hpp"                     // toNativeSeparators
 
+#include "util/accent_color.hpp"
 #include "util/color_scheme_model.hpp"
 #include "util/model_recovery_agent.hpp"
 
@@ -203,6 +204,17 @@ MainCtx::MainCtx(qt_intf_t *_p_intf)
 
     loadPrefs(false);
     loadFromSettingsImpl(false);
+
+    /* The variable is used by the theme providers */
+    var_Create(p_intf, "qt-accent-color", VLC_VAR_STRING | VLC_VAR_DOINHERIT);
+    if (char* accentColor = var_GetNonEmptyString(p_intf, "qt-accent-color"))
+    {
+        m_accentColor = qfu(accentColor);
+        free(accentColor);
+    }
+    updateApplicationPalette();
+    connect(qGuiApp->styleHints(), &QStyleHints::colorSchemeChanged,
+            this, &MainCtx::updateApplicationPalette);
 
     /* Get the available interfaces */
     m_extraInterfaces = new VLCVarChoiceModel(VLC_OBJECT(p_intf->intf), "intf-add", this);
@@ -517,6 +529,40 @@ void MainCtx::loadFromSettingsImpl(const bool callSignals)
 void MainCtx::reloadPrefs()
 {
     loadPrefs(true);
+
+    char* accentColor = config_GetPsz("qt-accent-color");
+    setAccentColor(qfu(accentColor));
+    free(accentColor);
+}
+
+void MainCtx::setAccentColor(const QString& accentColor)
+{
+    if (m_accentColor == accentColor)
+        return;
+
+    m_accentColor = accentColor;
+    var_SetString(p_intf, "qt-accent-color", qtu(accentColor));
+    updateApplicationPalette();
+    emit accentColorChanged();
+}
+
+/* Use the accent color in the native menus and dialogs, which otherwise have
+ * the one of the system. */
+void MainCtx::updateApplicationPalette()
+{
+    QPalette palette; // the colors that are not set come from the system
+
+    if (m_accentColor != QLatin1String("system"))
+    {
+        const bool dark = qGuiApp->styleHints()->colorScheme() == Qt::ColorScheme::Dark;
+        const QColor accent = AccentColor::resolve(m_accentColor, dark);
+
+        palette.setColor(QPalette::Accent, accent);
+        palette.setColor(QPalette::Highlight, accent);
+        palette.setColor(QPalette::HighlightedText, AccentColor::text(accent));
+        palette.setColor(QPalette::Link, accent);
+    }
+    QApplication::setPalette(palette);
 }
 
 void MainCtx::onInputChanged( bool hasInput )

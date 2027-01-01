@@ -27,6 +27,7 @@
 #include "dialogs/open/open.hpp"
 #include "dialogs/dialogs_provider.hpp"
 #include "util/qt_dirs.hpp"
+#include "util/colorizedsvgicon.hpp"
 #include "playlist/playlist_controller.hpp"
 
 #include <QRegularExpression>
@@ -56,14 +57,14 @@ OpenDialog::OpenDialog(qt_intf_t *_p_intf, QWindow* parent )
     captureOpenPanel = new CaptureOpenPanel( this, p_intf );
 
     /* Insert the tabs */
-    ui.Tab->insertTab( OPEN_FILE_TAB, fileOpenPanel, QIcon( ":/menu/file.svg" ),
+    ui.Tab->insertTab( OPEN_FILE_TAB, fileOpenPanel, ColorizedSvgIcon::colorizedIconForWidget( ":/menu/file.svg", ui.Tab ),
                        qtr( "&File" ) );
-    ui.Tab->insertTab( OPEN_DISC_TAB, discOpenPanel, QIcon( ":/menu/disc.svg" ),
+    ui.Tab->insertTab( OPEN_DISC_TAB, discOpenPanel, ColorizedSvgIcon::colorizedIconForWidget( ":/menu/disc.svg", ui.Tab ),
                        qtr( "&Disc" ) );
-    ui.Tab->insertTab( OPEN_NETWORK_TAB, netOpenPanel, QIcon( ":/menu/network.svg" ),
+    ui.Tab->insertTab( OPEN_NETWORK_TAB, netOpenPanel, ColorizedSvgIcon::colorizedIconForWidget( ":/menu/network.svg", ui.Tab ),
                        qtr( "&Network" ) );
     ui.Tab->insertTab( OPEN_CAPTURE_TAB, captureOpenPanel,
-                       QIcon( ":/menu/capture-card.svg" ), qtr( "Capture &Device" ) );
+                       ColorizedSvgIcon::colorizedIconForWidget( ":/menu/capture-card.svg", ui.Tab ), qtr( "Capture &Device" ) );
 
     /* Hide the Slave input widgets */
     ui.slaveLabel->hide();

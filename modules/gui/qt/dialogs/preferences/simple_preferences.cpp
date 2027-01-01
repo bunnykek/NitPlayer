@@ -31,6 +31,7 @@
 #include "dialogs/dialogs_provider.hpp"
 #include "maininterface/mainctx.hpp"
 #include "util/accessible_compat_attached.hpp"
+#include "util/accent_color.hpp"
 #include "util/color_scheme_model.hpp"
 #include "util/proxycolumnmodel.hpp"
 #include "medialibrary/mlrecentmediamodel.hpp"
@@ -56,6 +57,7 @@
 #include <QLabel>
 #include <QPushButton>
 #include <QGridLayout>
+#include <QPainter>
 #include <QWidget>
 #include <QHBoxLayout>
 #include <QDialog>
@@ -240,7 +242,29 @@ SPrefsCatList::SPrefsCatList( qt_intf_t *_p_intf, QWidget *_parent ) :
         QPixmap scaled = QPixmap( icon )
               .scaledToHeight( ICON_HEIGHT * dpr, Qt::SmoothTransformation );
         scaled.setDevicePixelRatio( dpr );
-        button->setIcon( scaled );
+        /* The pictures have a single color, replace it with the accent color */
+        auto updateIcon = [button, scaled]() {
+            const auto colored = [&scaled]( const QColor& color ) {
+                QPixmap pixmap = scaled;
+                QPainter painter( &pixmap );
+                painter.setCompositionMode( QPainter::CompositionMode_SourceIn );
+                painter.fillRect( QRect( QPoint( 0, 0 ), pixmap.deviceIndependentSize().toSize() ), color );
+                return pixmap;
+            };
+            const QPalette palette = qApp->palette();
+            QIcon icon( colored( palette.accent().color() ) );
+            /* This style fills the button of the current category with the accent
+               color and has a black or white text there, the icon needs the same */
+            if( button->style()->name() == QLatin1String( "windows11" ) )
+            {
+                const bool dark = palette.window().color().lightness() < palette.windowText().color().lightness();
+                icon.addPixmap( colored( dark ? Qt::black : Qt::white ), QIcon::Normal, QIcon::On );
+            }
+            button->setIcon( icon );
+        };
+        updateIcon();
+        if( p_intf->p_mi )
+            connect( p_intf->p_mi, &MainCtx::accentColorChanged, button, updateIcon );
         button->setText( label );
         button->setToolTip( ltooltip );
         button->setToolButtonStyle( Qt::ToolButtonTextUnderIcon );
@@ -843,6 +867,34 @@ SPrefsPanel::SPrefsPanel( qt_intf_t *_p_intf, QWidget *_parent,
             m_resetters.push_back(std::make_unique<PropertyResetter>( ui.colorSchemeComboBox, "currentIndex" ));
             QObject::connect( ui.colorSchemeComboBox, QOverload<int>::of(&QComboBox::currentIndexChanged)
                               , p_intf->p_mi->getColorScheme(), &ColorSchemeModel::setCurrentIndex );
+
+            configGeneric<StringListConfigControl>( "qt-accent-color", ui.accentColorLabel, ui.accentColorComboBox );
+            {
+                /* The option can also have a color that is not in the list, keep it */
+                char *psz_accent = config_GetPsz( "qt-accent-color" );
+                const QString accent = qfu( psz_accent );
+                free( psz_accent );
+                if( !accent.isEmpty() && ui.accentColorComboBox->findData( accent ) == -1 )
+                {
+                    ui.accentColorComboBox->addItem( accent, accent );
+                    ui.accentColorComboBox->setCurrentIndex( ui.accentColorComboBox->count() - 1 );
+                }
+            }
+            for( int i = 0; i < ui.accentColorComboBox->count(); i++ )
+            {
+                const QString value = ui.accentColorComboBox->itemData( i ).toString();
+                if( value == QLatin1String( "system" ) )
+                    continue;
+                QPixmap sample( 64, 64 );
+                sample.fill( AccentColor::resolve( value, true ) );
+                ui.accentColorComboBox->setItemIcon( i, QIcon( sample ) );
+            }
+            m_resetters.push_back(std::make_unique<PropertyResetter>( ui.accentColorComboBox, "currentIndex" ));
+            /* Show the color right away, it is only saved with the other preferences */
+            QObject::connect( ui.accentColorComboBox, QOverload<int>::of(&QComboBox::currentIndexChanged)
+                              , p_intf->p_mi, [this, combo = ui.accentColorComboBox]( int index ) {
+                p_intf->p_mi->setAccentColor( combo->itemData( index ).toString() );
+            } );
 
             const double intfScaleFloatFactor = 100;
             const auto updateIntfUserScaleFactorFromControls =

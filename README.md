@@ -62,6 +62,8 @@ These are the additions to VLC. [FEATURES.md](FEATURES.md) describes them in det
   ![Control bar of the player, with the text "Dolby Vision | Dolby Atmos"](doc/images/control-bar.png)
 
 - **Choices in the menus and preferences**, which apply during playback.
+- **Accent color**: purple, or one of seven other colors, or the one of Windows. Choose it
+  in *Preferences > Interface*.
 
 ## Settings
 

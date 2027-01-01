@@ -629,9 +629,10 @@ InputStatsPanel::InputStatsPanel( QWidget *parent ): QWidget( parent )
     statsView->setSizePolicy( QSizePolicy::Preferred, QSizePolicy::Fixed );
     input_bitrate_graph->setSizeHint( 1, QSize(0, 100) );
     QString graphlabel =
-            QString( "<font style=\"color:#ff8c00\">%1</font><br/>%2" )
+            QString( "<font style=\"color:%3\">%1</font><br/>%2" )
             .arg( qtr("Last 60 seconds") )
-            .arg( qtr("Overall") );
+            .arg( qtr("Overall") )
+            .arg( palette().accent().color().name() );
     StatsTree->setItemWidget( input_bitrate_graph, 0, new QLabel( graphlabel ) );
     StatsTree->setItemWidget( input_bitrate_graph, 1, statsView );
 }

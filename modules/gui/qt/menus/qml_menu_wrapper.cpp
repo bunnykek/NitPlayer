@@ -1133,7 +1133,7 @@ void PlaylistContextMenu::popup(int selectedIndex, QPoint pos )
 
     if (selectedItem) {
         action = m_menu->addAction( qtr("Information") );
-        action->setIcon(QIcon(":/menu/info.svg"));
+        action->setIcon(ColorizedSvgIcon::colorizedIconForWidget(":/menu/info.svg", m_menu.get()));
         connect(action, &QAction::triggered, [selectedItem]( ) {
             DialogsProvider::getInstance()->mediaInfoDialog(selectedItem);
         });
@@ -1141,7 +1141,7 @@ void PlaylistContextMenu::popup(int selectedIndex, QPoint pos )
         m_menu->addSeparator();
 
         action = m_menu->addAction( qtr("Show Containing Directory...") );
-        action->setIcon(QIcon(":/menu/folder.svg"));
+        action->setIcon(ColorizedSvgIcon::colorizedIconForWidget(":/menu/folder.svg", m_menu.get()));
         connect(action, &QAction::triggered, [this, selectedItem]( ) {
             m_controler->explore(selectedItem);
         });

@@ -255,8 +255,8 @@ T.Control {
             radius: width / 2
 
             gradient: Gradient {
-                GradientStop { position: 0.0; color: "#e25b01" }
-                GradientStop { position: 1.0; color: "#f89a06" }
+                GradientStop { position: 0.0; color: Qt.darker(root.Theme.accent, 1.25) }
+                GradientStop { position: 1.0; color: Qt.lighter(root.Theme.accent, 1.15) }
             }
 
             Widgets.RoundedRectangleShadow {
