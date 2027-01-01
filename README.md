@@ -9,7 +9,10 @@ based on the development version of VLC 4, and plays everything that VLC plays.
 **[Features](#features)** | **[Settings](#settings)** | **[Known limits](#known-limits)** |
 **[Requirements](#requirements)** | **[Building](#building)** | **[Full feature list](FEATURES.md)**
 
-![Control bar of the player, with the text "Dolby Vision | Dolby Atmos"](doc/images/control-bar.png)
+![The player at the start of a Dolby Vision video, with the Dolby Vision logo and the text "Dolby Vision | Dolby Atmos" in the control bar](doc/images/player.png)
+
+<sub>The Dolby Vision logo appears when a video starts. It comes from the Dolby extension
+of Windows, and is not part of the player. Picture in the video: NASA.</sub>
 
 > [!NOTE]
 > This is an independent project. It is not affiliated with or endorsed by VideoLAN
@@ -55,6 +58,9 @@ These are the additions to VLC. [FEATURES.md](FEATURES.md) describes them in det
 - **Format in the control bar**: it shows what is really played, such as
   `Dolby Vision | Dolby Atmos`, or `Dolby Vision → SDR` while HDR is off. Point at it
   for details.
+
+  ![Control bar of the player, with the text "Dolby Vision | Dolby Atmos"](doc/images/control-bar.png)
+
 - **Choices in the menus and preferences**, which apply during playback.
 
 ## Settings
