@@ -39,6 +39,7 @@
 
 #include "../packetizer/iso_color_tables.h"
 #include "../packetizer/av1_obu.h"
+#include "../packetizer/dovi_rpu.h"
 #include "cc.h"
 
 /****************************************************************************
@@ -85,6 +86,7 @@ typedef struct
     Dav1dSettings s;
     Dav1dContext *c;
     cc_data_t cc;
+    dovi_rpu_parser_t *dovi; /* NULL if the video isn't Dolby Vision */
 } decoder_sys_t;
 
 struct user_data_s
@@ -274,6 +276,45 @@ static void ExtractCaptions(decoder_t *dec, const Dav1dPicture *img)
     }
 }
 
+static void ExtractDolbyVision(decoder_t *dec, const Dav1dPicture *img, picture_t *pic)
+{
+    decoder_sys_t *p_sys = dec->p_sys;
+    const Dav1dITUTT35 *itu_t35 = img->itut_t35;
+
+    if(p_sys->dovi == NULL)
+        return;
+
+#if DAV1D_API_VERSION_MAJOR >= 7 || \
+    (DAV1D_API_VERSION_MAJOR == 6 && DAV1D_API_VERSION_MINOR >= 9)
+    const size_t i_t35 = img->n_itut_t35;
+#else
+    const size_t i_t35 = itu_t35 ? 1 : 0;
+#endif
+
+    for(size_t i = 0; i < i_t35; i++)
+    {
+        if(itu_t35[i].country_code != 0xb5)
+            continue;
+
+        vlc_video_dovi_metadata_t dovi;
+        int ret = dovi_rpu_ParseT35(p_sys->dovi, itu_t35[i].payload,
+                                    itu_t35[i].payload_size, &dovi);
+        if(ret == VLC_ENOTSUP)
+            continue;
+        if(ret != VLC_SUCCESS)
+        {
+            msg_Warn(dec, "invalid Dolby Vision metadata");
+            continue;
+        }
+
+        vlc_video_dovi_metadata_t *dst =
+            picture_AttachNewAncillary(pic, VLC_ANCILLARY_ID_DOVI, sizeof(*dst));
+        if(likely(dst != NULL))
+            *dst = dovi;
+        break;
+    }
+}
+
 static void FreePicture(Dav1dPicture *data, void *cookie)
 {
     picture_t *pic = data->allocator_data;
@@ -291,6 +332,8 @@ static void FlushDecoder(decoder_t *dec)
     decoder_sys_t *p_sys = dec->p_sys;
     dav1d_flush(p_sys->c);
     cc_Flush(&p_sys->cc);
+    if (p_sys->dovi != NULL)
+        dovi_rpu_parser_Reset(p_sys->dovi);
 }
 
 static void release_block(const uint8_t *buf, void *b)
@@ -389,6 +432,7 @@ static int Decode(decoder_t *dec, block_t *block)
                 }
                 pic->b_progressive = true; /* codec does not support interlacing */
                 pic->date = img.m.timestamp;
+                ExtractDolbyVision(dec, &img, pic);
                 decoder_QueueVideo(dec, pic);
                 ExtractCaptions(dec, &img);
                 dav1d_picture_unref(&img);
@@ -448,6 +492,7 @@ static int OpenDecoder(vlc_object_t *p_this)
     if (!p_sys)
         return VLC_ENOMEM;
 
+    p_sys->dovi = NULL;
     dav1d_default_settings(&p_sys->s);
 #if DAV1D_API_VERSION_MAJOR >= 6
     p_sys->s.n_threads = var_InheritInteger(p_this, "dav1d-thread-frames");
@@ -549,6 +594,12 @@ static int OpenDecoder(vlc_object_t *p_this)
 
     dec->p_sys = p_sys;
 
+    if (dec->fmt_in->video.dovi.version_major != 0 && dec->fmt_in->video.dovi.rpu_present)
+    {
+        p_sys->dovi = dovi_rpu_parser_New();
+        dec->fmt_out.video.dovi = dec->fmt_in->video.dovi;
+    }
+
     if (dec->fmt_in->video.i_sar_num > 0 && dec->fmt_in->video.i_sar_den > 0) {
         dec->fmt_out.video.i_sar_num = dec->fmt_in->video.i_sar_num;
         dec->fmt_out.video.i_sar_den = dec->fmt_in->video.i_sar_den;
@@ -591,4 +642,5 @@ static void CloseDecoder(vlc_object_t *p_this)
     FlushDecoder(dec);
 
     dav1d_close(&p_sys->c);
+    dovi_rpu_parser_Delete(p_sys->dovi);
 }

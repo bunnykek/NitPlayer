@@ -711,6 +711,8 @@ vlc_modules += {
             '../packetizer/av1_obu.c',
             '../packetizer/av1_obu.h',
             '../packetizer/av1.h',
+            '../packetizer/dovi_rpu.c',
+            '../packetizer/dovi_rpu.h',
             avcodec_extra_sources
     ),
     'dependencies' : avcodec_deps,
@@ -1014,7 +1016,8 @@ vlc_modules += {
     'name' : 'dav1d',
     'sources' : files(
             'dav1d.c',
-            '../packetizer/av1_obu.c'
+            '../packetizer/av1_obu.c',
+            '../packetizer/dovi_rpu.c'
         ),
     'dependencies' : [dav1d_dep],
     'plugin_dir' : 'codec',

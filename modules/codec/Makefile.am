@@ -396,7 +396,8 @@ libavcodec_plugin_la_SOURCES = \
 	codec/avcodec/audio.c \
 	codec/avcodec/va.c codec/avcodec/va.h \
 	codec/avcodec/avcodec.c codec/avcodec/avcodec.h \
-	packetizer/av1_obu.c packetizer/av1_obu.h packetizer/av1.h
+	packetizer/av1_obu.c packetizer/av1_obu.h packetizer/av1.h \
+	packetizer/dovi_rpu.c packetizer/dovi_rpu.h
 if ENABLE_SOUT
 libavcodec_plugin_la_SOURCES += codec/avcodec/encoder.c
 endif
@@ -629,6 +630,7 @@ codec_PLUGINS += $(LTLIBtwolame)
 endif
 
 libdav1d_plugin_la_SOURCES = codec/dav1d.c \
+	packetizer/dovi_rpu.c packetizer/dovi_rpu.h \
 	packetizer/av1_obu.c packetizer/av1_obu.h
 libdav1d_plugin_la_CPPFLAGS = $(AM_CPPFLAGS) $(DAV1D_CFLAGS)
 libdav1d_plugin_la_LDFLAGS = $(AM_LDFLAGS) $(codec_RPATH)

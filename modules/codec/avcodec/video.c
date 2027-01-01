@@ -59,6 +59,7 @@
 
 #include "../../packetizer/av1_obu.h"
 #include "../../packetizer/av1.h"
+#include "../../packetizer/dovi_rpu.h"
 #include "../cc.h"
 
 #define OPAQUE_REF_ONLY LIBAVCODEC_VERSION_CHECK( 59, 63, 100 )
@@ -121,6 +122,10 @@ typedef struct
 
     /* Hack to force display of still pictures */
     bool b_first_frame;
+
+    /* Dolby Vision profile found in the first packet, if the file has none */
+    bool b_dovi_checked;
+    unsigned i_dovi_profile;
 
 
     /* */
@@ -435,6 +440,8 @@ static int lavc_UpdateVideoFormat(decoder_t *dec, AVCodecContext *ctx,
         dec->fmt_out.video.mastering = dec->fmt_in->video.mastering;
     if ( dec->fmt_in->video.dovi.version_major )
         dec->fmt_out.video.dovi = dec->fmt_in->video.dovi;
+    else if ( p_sys->i_dovi_profile )
+        dovi_rpu_SetHEVCProfile( &dec->fmt_out.video, p_sys->i_dovi_profile );
     dec->fmt_out.video.lighting = dec->fmt_in->video.lighting;
     p_sys->decoder_width  = dec->fmt_out.video.i_width;
     p_sys->decoder_height = dec->fmt_out.video.i_height;
@@ -702,6 +709,8 @@ static int InitVideoDecCommon( decoder_t *p_dec )
     /* ***** misc init ***** */
     date_Init(&p_sys->pts, 1, 30001);
     p_sys->b_first_frame = true;
+    p_sys->b_dovi_checked = false;
+    p_sys->i_dovi_profile = 0;
     p_sys->i_late_frames = 0;
     p_sys->b_from_preroll = false;
     p_sys->i_last_output_frame = -1;
@@ -1403,6 +1412,27 @@ static int DecodeSidedata( decoder_t *p_dec, const AVFrame *frame, picture_t *p_
     return 0;
 }
 
+/* Many files don't announce Dolby Vision, such as most transport streams. It has
+ * to be known before the first picture, when the output is set up. */
+static void DetectDolbyVision( decoder_t *p_dec, const block_t *p_block )
+{
+    decoder_sys_t *p_sys = p_dec->p_sys;
+    const es_format_t *fmt = p_dec->fmt_in;
+
+    p_sys->b_dovi_checked = true;
+    if( fmt->i_codec != VLC_CODEC_HEVC || fmt->video.dovi.version_major != 0 )
+        return;
+
+    const uint8_t *p_extra = fmt->p_extra;
+    const uint8_t i_nal_length_size =
+        fmt->i_extra >= 23 && p_extra[0] == 1 ? ( p_extra[21] & 0x03 ) + 1 : 0;
+
+    p_sys->i_dovi_profile = dovi_rpu_FindHEVCProfile( p_block->p_buffer, p_block->i_buffer,
+                                                      i_nal_length_size );
+    if( p_sys->i_dovi_profile )
+        msg_Dbg( p_dec, "found Dolby Vision profile %u", p_sys->i_dovi_profile );
+}
+
 /*****************************************************************************
  * DecodeBlock: Called to decode one or more frames
  *              drains if pp_block == NULL
@@ -1476,6 +1506,9 @@ static int DecodeBlock( decoder_t *p_dec, block_t **pp_block )
         *pp_block = p_block;
         memset( p_block->p_buffer + p_block->i_buffer, 0,
                 AV_INPUT_BUFFER_PADDING_SIZE );
+
+        if( !p_sys->b_dovi_checked )
+            DetectDolbyVision( p_dec, p_block );
     }
 
     bool b_drain = ( pp_block == NULL );

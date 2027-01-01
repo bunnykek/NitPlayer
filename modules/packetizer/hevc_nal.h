@@ -210,6 +210,7 @@ enum hevc_nal_unit_type_e
     HEVC_NAL_UNSPEC48   = 48, /* Unspecified (custom) */
     HEVC_NAL_UNSPEC55   = 55,
     HEVC_NAL_UNSPEC56   = 56,
+    HEVC_NAL_DOVI_RPU   = 62, /* Dolby Vision metadata */
     HEVC_NAL_UNSPEC63   = 63,
     HEVC_NAL_UNKNOWN
 };
