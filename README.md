@@ -12,9 +12,11 @@ and plays everything that VLC plays.
 
 ## What it adds to VLC
 
-- **Dolby Vision** profiles 5, 8.1 and 8.4, on HDR and SDR displays, with two engines:
+- **Dolby Vision** profiles 5, 7, 8.1 and 8.4 (HEVC) and 10 (AV1), on HDR and SDR
+  displays, also in files that do not announce it, with two engines:
   - **Dolby extension**: the one that Windows' own player uses, if it is installed
-    on your computer (*Dolby Vision Extensions* in the Microsoft Store).
+    on your computer (*Dolby Vision Extensions* in the Microsoft Store). It handles
+    profiles 5 and 8.
   - **libplacebo**: open source and included. It needs nothing else.
 - **Choice**: pick the engine, HDR or SDR output, and what happens to Dolby and DTS
   audio, from the menus during playback or in the preferences.
@@ -45,7 +47,11 @@ and plays everything that VLC plays.
   decode them. They are sent as they are over HDMI.
 - The player decodes to 5.1 while the equalizer or another audio filter is on, and while
   the speed is changed: these cannot act on Atmos objects.
-- Profile 7 (UHD Blu-ray) plays from its base layer only, and has not been tested.
+- Profile 7 (UHD Blu-ray) uses the base layer and its Dolby Vision metadata, but not the
+  enhancement layer. Where that layer is a track of its own, as on the discs themselves,
+  the video plays as HDR10.
+- AV1 and profile 7 were tested with short clips only, some of them converted from other
+  profiles.
 - libplacebo can still drop pictures with 4K video at 120 fps.
 - *Generate HDR from SDR* needs an NVIDIA graphics card that supports it.
 
