@@ -2,34 +2,62 @@
 
 <img src="modules/gui/qt/pixmaps/misc/cone.svg" width="128" align="right" alt="">
 
-A free and open source media player for Windows that plays **Dolby Vision**. It is
-based on the development version of [VLC media player](https://www.videolan.org/vlc/) 4
-and plays everything that VLC plays.
+A free and open source media player for Windows that plays **Dolby Vision** and
+**Dolby Atmos**. It is a fork of [VLC media player](https://www.videolan.org/vlc/),
+based on the development version of VLC 4, and plays everything that VLC plays.
+
+**[Features](#features)** | **[Settings](#settings)** | **[Known limits](#known-limits)** |
+**[Requirements](#requirements)** | **[Building](#building)** | **[Full feature list](FEATURES.md)**
+
+![Control bar of the player, with the text "Dolby Vision | Dolby Atmos"](doc/images/control-bar.png)
 
 > [!NOTE]
 > This is an independent project. It is not affiliated with or endorsed by VideoLAN
 > or Dolby Laboratories, and it contains no Dolby software.
 
-## What it adds to VLC
+## Features
 
-- **Dolby Vision** profiles 5, 7, 8.1 and 8.4 (HEVC) and 10 (AV1), on HDR and SDR
-  displays, also in files that do not announce it, with two engines:
-  - **Dolby extension**: the one that Windows' own player uses, if it is installed
-    on your computer (*Dolby Vision Extensions* in the Microsoft Store). It handles
+These are the additions to VLC. [FEATURES.md](FEATURES.md) describes them in detail.
+
+| | VLC 4 (development version) | NitPlayer |
+|---|---|---|
+| **Dolby Vision on Windows** | Ignored, wrong colors with profile 5 | Played, on HDR and SDR displays |
+| **Dolby Atmos on speakers and headphones** | Mixed down to 5.1 | Objects played at their own positions |
+| **Dolby Atmos over HDMI** | Sent as plain Dolby Digital Plus | Announced as Atmos to the receiver |
+| **What is being played** | In a separate window | In the control bar, at a glance |
+| **120 fps video** | Many dropped pictures | Far fewer dropped pictures |
+
+### Picture
+
+- **Dolby Vision** profiles 5, 7, 8.1 and 8.4 (HEVC) and 10 (AV1), also in files that do
+  not announce it.
+- **Two Dolby Vision engines**:
+  - **Dolby extension**: the one that Windows' own player uses, if it is installed on
+    your computer (*Dolby Vision Extensions* in the Microsoft Store). It handles
     profiles 5 and 8.
   - **libplacebo**: open source and included. It needs nothing else.
-- **Choice**: pick the engine, HDR or SDR output, and what happens to Dolby and DTS
-  audio, from the menus during playback or in the preferences.
+- **HDR or SDR output**: follows the display, also when HDR is turned on or off during
+  playback, or uses what you choose.
+- **Smooth 120 fps video**: pictures are shown on time instead of being dropped.
+
+### Sound
+
 - **Dolby Atmos on speakers and headphones**: where the spatial sound of Windows is set
   to Dolby Atmos, the objects of Dolby Digital Plus tracks are played at their own
-  positions, height included, instead of a 5.1 mix.
-- **Dolby Atmos over HDMI**: Dolby Digital Plus streams with Atmos are announced as
-  such to the receiver or soundbar, and high bit rate TrueHD is sent correctly.
-- **Format in the control bar**: see at a glance whether Dolby Vision, HDR or SDR is
-  shown, and whether the sound is Dolby Atmos or something else.
-- **Smoother high frame rate video**: far fewer late pictures at 120 fps.
+  positions, height included.
+- **Dolby Atmos over HDMI**: Dolby Digital Plus with Atmos is announced as such to the
+  receiver or soundbar, and high bit rate TrueHD is sent correctly.
+- **Fixes**: no more crackling surround sound, and no more silence when the speed of
+  Dolby or DTS audio is changed.
 
-[FEATURES.md](FEATURES.md) describes all the changes.
+### Controls
+
+- **Format in the control bar**: it shows what is really played, such as
+  `Dolby Vision | Dolby Atmos`, or `Dolby Vision → SDR` while HDR is off. Point at it
+  for details.
+- **Choices in the menus and preferences**, which apply during playback.
+
+## Settings
 
 | Setting | Menu | Choices |
 |---|---|---|
@@ -39,7 +67,7 @@ and plays everything that VLC plays.
 
 *Auto* uses Dolby's extension when it can play the video, and libplacebo otherwise.
 
-### Known limits
+## Known limits
 
 - Atmos over HDMI has not been confirmed on a real receiver yet. Reports are welcome.
 - Atmos on speakers and headphones needs *Dolby Atmos* as the spatial sound of the device
@@ -68,6 +96,8 @@ The player keeps its settings in `%APPDATA%\NitPlayer`, apart from those of VLC.
 To keep them next to the player instead, create a folder named `portable` there.
 
 ## Building
+
+There is no ready-made download yet, so you have to build the player.
 
 You need Linux, or WSL on Windows, with Docker. Then run:
 
