@@ -18,6 +18,9 @@ and plays everything that VLC plays.
   - **libplacebo**: open source and included. It needs nothing else.
 - **Choice**: pick the engine, HDR or SDR output, and what happens to Dolby and DTS
   audio, from the menus during playback or in the preferences.
+- **Dolby Atmos on speakers and headphones**: where the spatial sound of Windows is set
+  to Dolby Atmos, the objects of Dolby Digital Plus tracks are played at their own
+  positions, height included, instead of a 5.1 mix.
 - **Dolby Atmos over HDMI**: Dolby Digital Plus streams with Atmos are announced as
   such to the receiver or soundbar, and high bit rate TrueHD is sent correctly.
 - **Smoother high frame rate video**: far fewer late pictures at 120 fps.
@@ -26,14 +29,20 @@ and plays everything that VLC plays.
 |---|---|---|
 | Dolby Vision | Video | Auto, Dolby extension, libplacebo, Off |
 | HDR output | Video | Auto, Always HDR, Always SDR, Generate HDR from SDR |
-| Dolby and DTS audio | Audio | Auto, Send to the device (Atmos), Send to the device (AC-3 and DTS only), Decode on this computer |
+| Dolby and DTS audio | Audio | Auto, Send to the device (Atmos), Send to the device (AC-3 and DTS only), Decode without Dolby Atmos |
 
 *Auto* uses Dolby's extension when it can play the video, and libplacebo otherwise.
 
 ### Known limits
 
 - Atmos over HDMI has not been confirmed on a real receiver yet. Reports are welcome.
-- Speakers and headphones get the 5.1 sound of Atmos tracks, without the height objects.
+- Atmos on speakers and headphones needs *Dolby Atmos* as the spatial sound of the device
+  in the settings of Windows, and the Dolby Digital Plus decoder of Windows, which some
+  computers lack. Otherwise, the sound is decoded to 5.1.
+- TrueHD Atmos tracks have no height objects on speakers and headphones: Windows cannot
+  decode them. They are sent as they are over HDMI.
+- The player decodes to 5.1 while the equalizer or another audio filter is on, and while
+  the speed is changed: these cannot act on Atmos objects.
 - Profile 7 (UHD Blu-ray) plays from its base layer only, and has not been tested.
 - libplacebo can still drop pictures with 4K video at 120 fps.
 - *Generate HDR from SDR* needs an NVIDIA graphics card that supports it.
