@@ -307,6 +307,18 @@ typedef struct module_bank
     vlc_plugin_t *cache;
 } module_bank_t;
 
+/* ZIP files have local times: those of the extracted files are shifted by the
+ * difference between the time zones, which is a multiple of 15 minutes. */
+static bool IsSameTime(int64_t cached, int64_t actual)
+{
+    const int64_t diff = actual - cached;
+#ifdef _WIN32
+    return diff % (15 * 60) == 0 && diff >= -26 * 3600 && diff <= 26 * 3600;
+#else
+    return diff == 0;
+#endif
+}
+
 /**
  * Scans a plug-in from a file.
  */
@@ -321,7 +333,7 @@ static int AllocatePluginFile (module_bank_t *bank, const char *abspath,
         plugin = vlc_cache_lookup(&bank->cache, relpath);
 
         if (plugin != NULL
-         && (plugin->mtime != (int64_t)st->st_mtime
+         && (!IsSameTime(plugin->mtime, st->st_mtime)
           || plugin->size != (uint64_t)st->st_size))
         {
             msg_Err(bank->obj, "stale plugins cache: modified %s",
