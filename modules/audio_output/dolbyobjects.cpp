@@ -31,7 +31,6 @@
 #include <algorithm>
 #include <atomic>
 #include <cassert>
-#include <cmath>
 #include <cstring>
 #include <deque>
 #include <memory>
@@ -180,6 +179,10 @@ constexpr int64_t DECODER_DELAY = 1227;
 /* Time between the call that gives a period to Windows and its playback.
  * Measured: on average, objects are then as late as the normal output. */
 constexpr vlc_tick_t OUTPUT_LATENCY = VLC_TICK_FROM_MS(20);
+
+/* Dolby renders objects much louder for headphones than for speakers: without
+ * this, the limiter of Windows compresses the loud scenes at full volume. */
+constexpr float HEADPHONES_VOLUME = 0.5f;
 
 /*****************************************************************************
  * Output sample of the decoder
@@ -390,7 +393,6 @@ struct Period
 {
     ComPtr<SpatialSample> sample; /* silence if not set */
     int64_t position = 0;         /* of the audio, in samples since first_pts */
-    float gain = 1.f;             /* undoes the level normalization */
 };
 
 struct TimingPoint
@@ -427,13 +429,16 @@ struct Stream
 
     /* Only for the render thread, or with the lock while not running */
     ComPtr<ISpatialAudioMetadataCopier> copier;
-    ComPtr<ISimpleAudioVolume> volume;
+    ComPtr<ISimpleAudioVolume> volume; /* set by the output */
+    ComPtr<IAudioStreamVolume> stream_volume; /* applied to this stream */
+    UINT32 channels = 0;
+    float headroom = 1.f;
     ComPtr<ISpatialAudioObjectForMetadataItems> objects[MAX_OBJECTS];
     AudioObjectType types[MAX_OBJECTS] = {};
     Period last;
     bool starved = false; /* the queue was empty while playing */
     float last_gain = 0.f;
-    float master = 1.f;
+    float master = -1.f;
     unsigned volume_countdown = 0;
 
     HANDLE event = nullptr;
@@ -531,6 +536,28 @@ HRESULT RenderObjects(Stream &st, const Period &period, float gain, UINT32 frame
     return S_OK;
 }
 
+/* The session of this stream is not the one that the output controls. The
+ * samples can't be scaled instead: Dolby levels the loudness of the objects, and
+ * would undo it in part. */
+void UpdateVolume(Stream &st)
+{
+    float level = 1.f;
+    BOOL mute = FALSE;
+
+    if (!st.stream_volume)
+        return;
+    if (st.volume && (FAILED(st.volume->GetMasterVolume(&level))
+                   || FAILED(st.volume->GetMute(&mute))))
+        return;
+    level = mute ? 0.f : level * st.headroom;
+    if (level == st.master)
+        return;
+
+    const std::vector<float> levels(st.channels, level);
+    if (SUCCEEDED(st.stream_volume->SetAllVolumes(st.channels, levels.data())))
+        st.master = level;
+}
+
 HRESULT RenderPeriod(Stream &st)
 {
     const vlc_tick_t now = vlc_tick_now();
@@ -545,14 +572,9 @@ HRESULT RenderPeriod(Stream &st)
         return E_UNEXPECTED;
     }
 
-    /* The session of this stream is not the one that the output controls */
-    if (st.volume && st.volume_countdown-- == 0)
+    if (st.volume_countdown-- == 0)
     {
-        float level;
-        BOOL mute;
-        if (SUCCEEDED(st.volume->GetMasterVolume(&level))
-         && SUCCEEDED(st.volume->GetMute(&mute)))
-            st.master = mute ? 0.f : level;
+        UpdateVolume(st);
         st.volume_countdown = 2;
     }
 
@@ -571,7 +593,7 @@ HRESULT RenderPeriod(Stream &st)
 
         if (period.sample)
         {
-            gain = period.gain * st.master;
+            gain = 1.f;
             if (!st.last.sample)
                 st.last_gain = gain;
             st.last = std::move(period);
@@ -701,18 +723,6 @@ HRESULT StartDeferred(aout_stream_t *s, vlc_tick_t date)
  * Decoding
  *****************************************************************************/
 
-/* The decoder lowers the level of every stream to the same one, as told by the
- * stream. VLC does not, and the level should not depend on the output. */
-float GetNormalizationGain(const block_t *block)
-{
-    /* syncword 16, type 2, id 3, size 11, rate 2, blocks 2, mode 3, lfe 1,
-     * bsid 5, dialnorm 5 */
-    if (block->i_buffer < 7)
-        return 1.f;
-    const unsigned dialnorm = (block->p_buffer[5] & 7) << 2 | block->p_buffer[6] >> 6;
-    return dialnorm != 0 ? powf(10.f, (31 - (int)dialnorm) / 20.f) : 1.f;
-}
-
 HRESULT SetDecoderOutput(IMFTransform *decoder)
 {
     for (DWORD i = 0;; i++)
@@ -730,7 +740,6 @@ HRESULT SetDecoderOutput(IMFTransform *decoder)
 HRESULT Decode(aout_stream_t *s, const block_t *block)
 {
     Stream &st = *GetStream(s);
-    const float gain = GetNormalizationGain(block);
 
     ComPtr<IMFSample> input;
     ComPtr<IMFMediaBuffer> buffer;
@@ -791,7 +800,6 @@ HRESULT Decode(aout_stream_t *s, const block_t *block)
         if (FAILED(period.sample->GetSampleTime(&time)))
             return E_UNEXPECTED;
         period.position = (time * RATE + 5000000) / 10000000 - DECODER_DELAY + st.silence;
-        period.gain = gain;
 
         MutexLocker locker(&st.lock);
         st.queue.push_back(std::move(period));
@@ -938,7 +946,8 @@ HRESULT CreateDecoder(aout_stream_t *s, Stream &st, unsigned channels)
          && SUCCEEDED(MFCreateMediaType(&type)))
         {
             /* The default mode is made for televisions: 11 dB louder, and
-             * compressed for that. */
+             * compressed for that. This one gives the same level to every stream,
+             * with enough headroom for Dolby's own leveling of the objects. */
             attributes->SetUINT32(AttrOperationalMode, OperationalModeLine);
 
             type->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Audio);
@@ -966,6 +975,25 @@ HRESULT CreateDecoder(aout_stream_t *s, Stream &st, unsigned channels)
     st.decoder->ProcessMessage(MFT_MESSAGE_NOTIFY_BEGIN_STREAMING, 0);
     st.decoder->ProcessMessage(MFT_MESSAGE_NOTIFY_START_OF_STREAM, 0);
     return S_OK;
+}
+
+bool IsHeadphones(aout_stream_t *s)
+{
+    /* PKEY_AudioEndpoint_FormFactor */
+    const PROPERTYKEY key = { { 0x1da5d803, 0xd492, 0x4edd,
+        { 0x8c, 0x23, 0xe0, 0xc0, 0xff, 0xee, 0x7f, 0x0e } }, 0 };
+    IMMDevice *device = static_cast<IMMDevice *>(aout_stream_owner(s)->device);
+    ComPtr<IPropertyStore> properties;
+    PROPVARIANT value;
+    PropVariantInit(&value);
+
+    if (FAILED(device->OpenPropertyStore(STGM_READ, &properties))
+     || FAILED(properties->GetValue(key, &value)))
+        return false;
+    const bool ret = value.vt == VT_UI4
+                  && (value.ulVal == Headphones || value.ulVal == Headset);
+    PropVariantClear(&value);
+    return ret;
 }
 
 HRESULT CreateRenderer(aout_stream_t *s, Stream &st)
@@ -1055,16 +1083,27 @@ HRESULT Start(aout_stream_t *s, audio_sample_format_t *fmt, const GUID *sid)
         return hr;
     }
 
-    /* This stream can only be in the default session of the process. */
+    /* This stream can only be in the default session of the process, where its
+     * volume is not set by the output if that uses another session. */
+    if (FAILED(st->render->GetService(IID_IAudioStreamVolume,
+                                      (void **)st->stream_volume.GetAddressOf()))
+     || FAILED(st->stream_volume->GetChannelCount(&st->channels)))
+        st->stream_volume.Reset();
     if (sid != nullptr)
     {
         ComPtr<IAudioSessionManager> manager;
         if (SUCCEEDED(aout_stream_Activate(s, IID_IAudioSessionManager, nullptr,
                                            (void **)manager.GetAddressOf())))
             manager->GetSimpleAudioVolume(sid, FALSE, &st->volume);
-        if (!st->volume)
-            msg_Warn(s, "cannot follow the volume");
+        if (!st->volume || !st->stream_volume)
+        {
+            msg_Warn(s, "cannot set the volume of the objects");
+            return E_NOTIMPL;
+        }
     }
+    if (IsHeadphones(s))
+        st->headroom = HEADPHONES_VOLUME;
+    UpdateVolume(*st);
 
     if (vlc_clone(&st->thread, RenderThread, st.get()) != 0)
         return E_OUTOFMEMORY;
