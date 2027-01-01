@@ -106,6 +106,10 @@ typedef struct
     vlc_sem_t init_passed;
     vlc_mutex_t lock;
     vlc_cond_t ready;
+    bool objects_playing; /**< The stream plays Dolby Atmos objects */
+    bool objects_broken; /**< Playing objects failed, don't try again */
+    vlc_tick_t objects_date; /**< Creation date of the stream of objects */
+    atomic_bool objects_possible; /**< Objects depend on the audio filters */
     vlc_thread_t thread; /**< Thread for audio session control */
 } aout_sys_t;
 
@@ -880,6 +884,16 @@ static void MMSessionMainloop(audio_output_t *aout, ISimpleAudioVolume *volume)
                 sys->device_status = DEVICE_PENDING;
                 /* The restart of the stream will be requested asynchronously */
             }
+            else if (unlikely(FAILED(hr)) && sys->objects_playing)
+            {
+                /* Most likely, the spatial sound was changed in the settings
+                 * of Windows. Restart with what is available now, unless this
+                 * stream never worked. */
+                if (vlc_tick_now() - sys->objects_date < VLC_TICK_FROM_SEC(2))
+                    sys->objects_broken = true;
+                sys->objects_playing = false;
+                aout_RestartRequest(aout, true);
+            }
         }
     }
 }
@@ -1218,6 +1232,16 @@ static EndpointFormFactor GetFormFactor(IMMDevice *dev)
     return factor;
 }
 
+/* Filters only work with decoded audio, not with objects that Windows renders */
+static bool HasAudioFilters(audio_output_t *aout)
+{
+    char *filters = var_InheritString(aout, "audio-filter");
+    const bool ret = filters != NULL && filters[strspn(filters, ": ")] != '\0'
+                  && strcasecmp(filters, "none") != 0;
+    free(filters);
+    return ret;
+}
+
 static int Start(audio_output_t *aout, audio_sample_format_t *restrict fmt)
 {
     aout_sys_t *sys = aout->sys;
@@ -1225,20 +1249,23 @@ static int Start(audio_output_t *aout, audio_sample_format_t *restrict fmt)
 
     const bool b_spdif = AOUT_FMT_SPDIF(fmt);
     const bool b_hdmi = AOUT_FMT_HDMI(fmt);
+    bool send = true; /* give the format to the device */
+    bool objects = false; /* give the objects of Dolby Atmos to Windows */
     if (b_spdif || b_hdmi)
     {
-        switch (passthrough)
+        if (passthrough == MM_PASSTHROUGH_DISABLED)
+            return -1;
+        send = passthrough != MM_PASSTHROUGH_ENABLED || !b_hdmi;
+        objects = fmt->i_format == VLC_CODEC_EAC3
+               && (fmt->i_chan_mode & AOUT_CHANMODE_JOC);
+        atomic_store(&sys->objects_possible, objects);
+        if (objects && HasAudioFilters(aout))
         {
-            case MM_PASSTHROUGH_DISABLED:
-                return -1;
-            case MM_PASSTHROUGH_ENABLED:
-                if (b_hdmi)
-                    return -1;
-                break;
-            case MM_PASSTHROUGH_ENABLED_HD:
-            case MM_PASSTHROUGH_AUTO:
-                break;
+            msg_Dbg(aout, "no Dolby Atmos objects with audio filters");
+            objects = false;
         }
+        if (!send && !objects)
+            return -1;
     }
 
     struct aout_stream_owner *owner =
@@ -1269,25 +1296,45 @@ static int Start(audio_output_t *aout, audio_sample_format_t *restrict fmt)
         const EndpointFormFactor factor = GetFormFactor(sys->dev);
         if (factor != SPDIF && factor != DigitalAudioDisplayDevice)
         {
-            msg_Dbg(aout, "not a digital output, decoding the audio");
-            vlc_mutex_unlock(&sys->lock);
-            LeaveMTA();
-            aout_stream_owner_Delete(owner);
-            return -1;
+            msg_Dbg(aout, "not a digital output, not sending Dolby or DTS audio");
+            send = false;
         }
+    }
+
+    if (sys->objects_broken)
+        objects = false;
+    if (!send && !objects)
+    {
+        vlc_mutex_unlock(&sys->lock);
+        LeaveMTA();
+        aout_stream_owner_Delete(owner);
+        return -1;
     }
 
     module_t *module;
 
     for (;;)
     {
-        char *modlist = var_InheritString(aout, "mmdevice-backend");
-        HRESULT hr;
+        HRESULT hr = E_FAIL;
         owner->device = sys->dev;
+        module = NULL;
+        sys->objects_playing = false;
 
-        module = vlc_module_load(vlc_object_logger(s), "aout stream", modlist,
-                                 false, aout_stream_Start, s, fmt, &hr);
-        free(modlist);
+        if (send)
+        {
+            char *modlist = var_InheritString(aout, "mmdevice-backend");
+            module = vlc_module_load(vlc_object_logger(s), "aout stream", modlist,
+                                     false, aout_stream_Start, s, fmt, &hr);
+            free(modlist);
+        }
+        if (module == NULL && objects && hr != AUDCLNT_E_ALREADY_INITIALIZED
+         && hr != AUDCLNT_E_DEVICE_INVALIDATED)
+        {
+            module = vlc_module_load(vlc_object_logger(s), "aout object stream", NULL,
+                                     false, aout_stream_Start, s, fmt, &hr);
+            sys->objects_playing = module != NULL;
+            sys->objects_date = vlc_tick_now();
+        }
 
         int ret = -1;
         if (hr == AUDCLNT_E_ALREADY_INITIALIZED)
@@ -1369,8 +1416,9 @@ static void Close(vlc_object_t *);
 #define MM_PASSTHROUGH_LONGTEXT N_( \
     "Whether to send Dolby and DTS audio as it is over HDMI or S/PDIF, which a " \
     "receiver or a soundbar needs to play Dolby Atmos. The automatic mode does " \
-    "so with digital outputs only. The audio is decoded by the player when the " \
-    "device does not support it.")
+    "so with digital outputs only. With other devices, such as speakers and " \
+    "headphones, Windows plays the Dolby Atmos objects when its spatial sound " \
+    "is set to Dolby Atmos. Otherwise, the player decodes the audio.")
 static const int pi_mmdevice_passthrough_values[] = {
     MM_PASSTHROUGH_AUTO,
     MM_PASSTHROUGH_ENABLED_HD,
@@ -1381,14 +1429,36 @@ static const char *const ppsz_mmdevice_passthrough_texts[] = {
     N_("Auto"),
     N_("Send to the device (Atmos)"),
     N_("Send to the device (AC-3 and DTS only)"),
-    N_("Decode on this computer"),
+    N_("Decode without Dolby Atmos"),
 };
 
 static int PassthroughCallback(vlc_object_t *obj, char const *name,
                                vlc_value_t oldval, vlc_value_t newval, void *data)
 {
+    audio_output_t *aout = (audio_output_t *)obj;
+    aout_sys_t *sys = aout->sys;
+
     if (oldval.i_int != newval.i_int)
-        aout_RestartRequest((audio_output_t *)obj, true);
+    {
+        vlc_mutex_lock(&sys->lock);
+        sys->objects_broken = false;
+        vlc_mutex_unlock(&sys->lock);
+        aout_RestartRequest(aout, true);
+    }
+    (void) name; (void) data;
+    return VLC_SUCCESS;
+}
+
+static int AudioFilterCallback(vlc_object_t *obj, char const *name,
+                               vlc_value_t oldval, vlc_value_t newval, void *data)
+{
+    audio_output_t *aout = (audio_output_t *)obj;
+    aout_sys_t *sys = aout->sys;
+
+    /* Switch between the objects and the decoded audio, which has filters */
+    if (atomic_load(&sys->objects_possible)
+     && strcmp(oldval.psz_string, newval.psz_string) != 0)
+        aout_RestartRequest(aout, true);
     (void) name; (void) data;
     return VLC_SUCCESS;
 }
@@ -1418,6 +1488,9 @@ static int Open(vlc_object_t *obj)
     sys->requested_mute = -1;
     atomic_init(&sys->default_device_changed, false);
     atomic_init(&sys->session_volume_changed, false);
+    sys->objects_playing = false;
+    sys->objects_broken = false;
+    atomic_init(&sys->objects_possible, false);
 
     if (!var_CreateGetBool(aout, "volume-save"))
         VolumeSetLocked(aout, var_InheritFloat(aout, "mmdevice-volume"));
@@ -1466,6 +1539,9 @@ static int Open(vlc_object_t *obj)
                    (vlc_value_t) { .i_int = pi_mmdevice_passthrough_values[i] },
                    vlc_gettext(ppsz_mmdevice_passthrough_texts[i]));
     var_AddCallback(aout, "mmdevice-passthrough", PassthroughCallback, NULL);
+    /* The core creates it too, but later */
+    var_Create(aout, "audio-filter", VLC_VAR_STRING | VLC_VAR_DOINHERIT);
+    var_AddCallback(aout, "audio-filter", AudioFilterCallback, NULL);
 
     aout->start = Start;
     aout->stop = Stop;
@@ -1494,6 +1570,8 @@ static void Close(vlc_object_t *obj)
     /* not there yet if Open() failed */
     if (var_Type(aout, "mmdevice-passthrough") != 0)
     {
+        var_DelCallback(aout, "audio-filter", AudioFilterCallback, NULL);
+        var_Destroy(aout, "audio-filter");
         var_DelCallback(aout, "mmdevice-passthrough", PassthroughCallback, NULL);
         var_Destroy(aout, "mmdevice-passthrough");
     }

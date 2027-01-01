@@ -119,10 +119,13 @@ libwinstore_plugin_la_SOURCES = audio_output/winstore.c audio_output/mmdevice.h
 libwinstore_plugin_la_LIBADD = $(LIBCOM) -lmmdevapi
 libwasapi_plugin_la_SOURCES = audio_output/wasapi.c
 libwasapi_plugin_la_LIBADD = $(LIBCOM) -lksuser
+libdolbyobjects_plugin_la_SOURCES = audio_output/dolbyobjects.cpp audio_output/mmdevice.h
+libdolbyobjects_plugin_la_CXXFLAGS = $(AM_CXXFLAGS) $(LIBCOMCXXFLAGS)
+libdolbyobjects_plugin_la_LIBADD = $(LIBCOM) -luuid -lmfplat -lavrt
 if HAVE_WASAPI
 aout_PLUGINS += libwasapi_plugin.la
 if !HAVE_WINSTORE
-aout_PLUGINS += libmmdevice_plugin.la
+aout_PLUGINS += libmmdevice_plugin.la libdolbyobjects_plugin.la
 else
 aout_PLUGINS += libwinstore_plugin.la
 endif

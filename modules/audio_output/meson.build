@@ -150,6 +150,14 @@ vlc_modules += {
 }
 
 vlc_modules += {
+    'name' : 'dolbyobjects',
+    'sources' : files('dolbyobjects.cpp'),
+    'dependencies' : [cc.find_library('mfplat'), cc.find_library('avrt'), cc.find_library('uuid')],
+    'plugin_dir' : 'audio_output',
+    'enabled' : have_win_desktop,
+}
+
+vlc_modules += {
     'name' : 'winstore',
     'sources' : files('winstore.c'),
     'plugin_dir' : 'audio_output',

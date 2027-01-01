@@ -189,7 +189,7 @@ void *aout_stream_owner_New(audio_output_t *aout, size_t size,
     void *obj = vlc_object_create(aout, size);
     if (unlikely(obj == NULL))
         return NULL;
-    struct aout_stream_owner *owner = obj;
+    struct aout_stream_owner *owner = (struct aout_stream_owner *)obj;
 
     owner->aout = aout;
     owner->chain = NULL;
