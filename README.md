@@ -6,7 +6,7 @@ A free and open source media player for Windows that plays **Dolby Vision** and
 **Dolby Atmos**. It is a fork of [VLC media player](https://www.videolan.org/vlc/),
 based on the development version of VLC 4, and plays everything that VLC plays.
 
-**[Features](#features)** | **[Settings](#settings)** | **[Known limits](#known-limits)** |
+**[Download](#download)** | **[Features](#features)** | **[Settings](#settings)** | **[Known limits](#known-limits)** |
 **[Requirements](#requirements)** | **[Building](#building)** | **[Full feature list](FEATURES.md)**
 
 ![The player at the start of a Dolby Vision video, with the Dolby Vision logo and the text "Dolby Vision | Dolby Atmos" in the control bar](doc/images/player.png)
@@ -17,6 +17,18 @@ of Windows, and is not part of the player. Picture in the video: NASA.</sub>
 > [!NOTE]
 > This is an independent project. It is not affiliated with or endorsed by VideoLAN
 > or Dolby Laboratories, and it contains no Dolby software.
+
+## Download
+
+Get it from the [releases](https://github.com/bunnykek/NitPlayer/releases):
+
+- **Installer** (`NitPlayer-...-setup.exe`): installs for your user, without administrator
+  rights. VLC can stay installed, and the programs that open your files do not change.
+- **Portable** (`NitPlayer-...-portable.zip`): extract it anywhere, such as on a USB stick,
+  and start `NitPlayer.exe`. The settings stay in its folder.
+
+The files are not signed, so Windows may say that it protected your PC. Click
+*More info > Run anyway* if you got them from this page.
 
 ## Features
 
@@ -100,12 +112,9 @@ These are the additions to VLC. [FEATURES.md](FEATURES.md) describes them in det
 64-bit Windows 10 or 11, and a graphics card that supports Direct3D 11. Dolby Vision
 looks best on an HDR display with HDR turned on in the Windows settings.
 
-The player keeps its settings in `%APPDATA%\NitPlayer`, apart from those of VLC.
-To keep them next to the player instead, create a folder named `portable` there.
+The installed player keeps its settings in `%APPDATA%\NitPlayer`, apart from those of VLC.
 
 ## Building
-
-There is no ready-made download yet, so you have to build the player.
 
 You need Linux, or WSL on Windows, with Docker. Then run:
 
@@ -115,6 +124,12 @@ nitplayer/build-player.sh
 
 It downloads VideoLAN's build image and prebuilt libraries, and puts the player in
 `nitplayer/dist`. Allow about 30 GB of free space. Later builds only redo what changed.
+
+To make the installer and the portable ZIP in `nitplayer/packages`, run:
+
+```sh
+nitplayer/package.sh 1.0.0
+```
 
 `nitplayer/test-playback.ps1` and `nitplayer/test-controls.ps1` play a file and save screenshots
 of the result, to check a build.

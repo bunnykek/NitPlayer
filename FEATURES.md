@@ -112,6 +112,6 @@ Any other color can be set on the command line or in the configuration file, for
   closed.
 - **Lives beside VLC**: it has its own name, icon and settings, and does not change the
   file associations of VLC.
-- **Portable**: create a folder named `portable` next to the player to keep the settings
-  there.
+- **Installer without administrator rights**, which removes only its own files.
+- **Portable version**: keeps the settings in the `portable` folder next to the player.
 - **No update check**: the one of VLC is turned off, since it would offer VLC.
