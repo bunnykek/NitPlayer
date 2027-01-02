@@ -45,6 +45,9 @@
 #ifdef _WIN32
 # include <windows.h>
 # include <mmsystem.h>
+# if WINAPI_FAMILY_PARTITION(WINAPI_PARTITION_DESKTOP)
+#  define VOUT_FINE_TIMER
+# endif
 #endif
 
 #include <vlc_vout.h>
@@ -2176,7 +2179,7 @@ static void *Thread(void *object)
 
     vlc_thread_set_name("vlc-vout");
 
-#if defined(_WIN32) && WINAPI_FAMILY_PARTITION(WINAPI_PARTITION_DESKTOP)
+#ifdef VOUT_FINE_TIMER
     /* Waits end on a tick of the system timer, every 15.6 ms by default. That
      * is longer than a picture lasts at high frame rates: they would be shown
      * late and the next ones dropped. */
@@ -2205,7 +2208,7 @@ static void *Thread(void *object)
         vout_SetInterlacingState(&vout->obj, &sys->interlacing, picture_interlaced);
     }
 
-#if defined(_WIN32) && WINAPI_FAMILY_PARTITION(WINAPI_PARTITION_DESKTOP)
+#ifdef VOUT_FINE_TIMER
     if (fine_timer)
         timeEndPeriod(1);
 #endif
