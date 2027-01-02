@@ -100,7 +100,8 @@ These are the additions to VLC. [FEATURES.md](FEATURES.md) describes them in det
 - Atmos over HDMI has not been confirmed on a real receiver yet. Reports are welcome.
 - Atmos on speakers and headphones needs *Dolby Atmos* as the spatial sound of the device
   in the settings of Windows, and the Dolby Digital Plus decoder of Windows, which some
-  computers lack. Otherwise, the sound is decoded to 5.1.
+  computers lack. Otherwise, the sound is decoded to 5.1. See
+  [what you need](#what-you-need-for-dolby-vision-and-atmos).
 - Bluetooth headphones can stay silent in every program when Windows uses Dolby Atmos with
   them over a 44.1 kHz connection. The same headphones work at 48 kHz. Windows shows the
   rate in the properties of the device, under *Format*. Otherwise, use a cable.
@@ -120,6 +121,21 @@ These are the additions to VLC. [FEATURES.md](FEATURES.md) describes them in det
 
 64-bit Windows 10 or 11, and a graphics card that supports Direct3D 11. Dolby Vision
 looks best on an HDR display with HDR turned on in the Windows settings.
+
+### What you need for Dolby Vision and Atmos
+
+NitPlayer plays these videos without anything else. These parts of Windows add to it:
+
+| | What it adds | Without it |
+|---|---|---|
+| [Dolby Vision Extensions](https://apps.microsoft.com/detail/9PLTG1LWPHLF) | Dolby's own processing of Dolby Vision, for profiles 5 and 8 | Dolby Vision is played with libplacebo, which is included |
+| [Dolby Access](https://apps.microsoft.com/detail/9N0866FS04W8) | Dolby Atmos as the spatial sound of your headphones or speakers | Atmos tracks are played as 5.1 |
+| Dolby Digital Plus decoder | The Atmos objects of the track. Many computers come with it. | Atmos tracks are played as 5.1 |
+
+Dolby Access is free to install, but Dolby Atmos for Headphones has to be bought after a
+trial. Atmos over HDMI needs none of these: the receiver or soundbar decodes the sound.
+
+### Settings folder
 
 The installed player keeps its settings in `%APPDATA%\NitPlayer`, apart from those of VLC.
 
