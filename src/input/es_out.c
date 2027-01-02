@@ -4678,6 +4678,31 @@ static void info_category_AddCodecInfo( info_category_t* p_cat,
     else if ( i_fourcc != VLC_FOURCC(0,0,0,0) )
         info_category_AddInfo( p_cat, psz_info, "%.4s", ps_fcc );
 }
+
+/* Add the Dolby Vision profile, in the usual notation: 5, 7, 8.1, 8.4, 10.0...
+ * Returns whether the colors are in the format of Dolby, that the other values
+ * of the video format cannot describe. */
+static bool info_category_AddDolbyVision( info_category_t *p_cat,
+                                          const video_format_t *fmt )
+{
+    const unsigned profile = fmt->dovi.profile;
+    const unsigned compat = fmt->dovi.bl_signal_compatibility_id;
+
+    if( fmt->dovi.version_major == 0 )
+        return false;
+
+    /* the other profiles have a single kind of base layer */
+    const bool several = profile == 8 || profile == 10 || profile == 20;
+    if( several )
+        info_category_AddInfo( p_cat, _("Dolby Vision"), _("Profile %u.%u"),
+                               profile, compat );
+    else
+        info_category_AddInfo( p_cat, _("Dolby Vision"), _("Profile %u"),
+                               profile );
+
+    return profile == 5 || ( ( profile == 10 || profile == 20 ) && compat == 0 );
+}
+
 /****************************************************************************
  * EsOutUpdateInfo:
  * - add meta info to the playlist item
@@ -4742,6 +4767,10 @@ static void EsOutUpdateInfo(es_out_sys_t *p_sys,
             info_category_AddInfo( p_cat, _("Channel Layout"), "%s",
                 vlc_gettext( aout_FormatPrintChannels( &p_fmt_es->audio ) ) );
 
+        if( ( p_fmt_es->audio.i_chan_mode | fmt->audio.i_chan_mode )
+            & AOUT_CHANMODE_JOC )
+            info_category_AddInfo( p_cat, _("Dolby Atmos"), "%s", _("Yes") );
+
         if( p_fmt_es->audio.i_rate )
             info_category_AddInfo( p_cat, _("Sample rate"), _("%u Hz"),
                                    p_fmt_es->audio.i_rate );
@@ -4800,7 +4829,12 @@ static void EsOutUpdateInfo(es_out_sys_t *p_sys,
         break;
 
     case VIDEO_ES:
+    {
         info_category_AddInfo( p_cat, _("Type"), _("Video") );
+
+        const bool dolby_colors = info_category_AddDolbyVision( p_cat,
+            fmt->video.dovi.version_major != 0 ? &fmt->video
+                                               : &p_fmt_es->video );
 
         if( fmt->video.i_visible_width > 0 &&
             fmt->video.i_visible_height > 0 )
@@ -4841,7 +4875,11 @@ static void EsOutUpdateInfo(es_out_sys_t *p_sys,
            info_category_AddInfo( p_cat, _("Orientation"), "%s",
                vlc_gettext(orient_names[fmt->video.orientation]) );
        }
-       if( fmt->video.primaries != COLOR_PRIMARIES_UNDEF )
+       /* Such a video doesn't tell its colors, the values are default ones */
+       if( dolby_colors )
+           info_category_AddInfo( p_cat, _("Color space"), "%s",
+                                  "Dolby Vision (IPT-PQ-c2)" );
+       if( fmt->video.primaries != COLOR_PRIMARIES_UNDEF && !dolby_colors )
        {
            static const char primaries_names[][32] = {
                [COLOR_PRIMARIES_UNDEF] = N_("Undefined"),
@@ -4859,7 +4897,7 @@ static void EsOutUpdateInfo(es_out_sys_t *p_sys,
            info_category_AddInfo( p_cat, _("Color primaries"), "%s",
                vlc_gettext(primaries_names[fmt->video.primaries]) );
        }
-       if( fmt->video.transfer != TRANSFER_FUNC_UNDEF )
+       if( fmt->video.transfer != TRANSFER_FUNC_UNDEF && !dolby_colors )
        {
            static const char func_names[][20] = {
                [TRANSFER_FUNC_UNDEF] = N_("Undefined"),
@@ -4877,7 +4915,7 @@ static void EsOutUpdateInfo(es_out_sys_t *p_sys,
            info_category_AddInfo( p_cat, _("Color transfer function"), "%s",
                vlc_gettext(func_names[fmt->video.transfer]) );
        }
-       if( fmt->video.space != COLOR_SPACE_UNDEF )
+       if( fmt->video.space != COLOR_SPACE_UNDEF && !dolby_colors )
        {
            static const char space_names[][16] = {
                [COLOR_SPACE_UNDEF] = N_("Undefined"),
@@ -5017,6 +5055,7 @@ static void EsOutUpdateInfo(es_out_sys_t *p_sys,
                                   fmt->video.lighting.MaxFALL );
        }
        break;
+    }
 
     case SPU_ES:
         info_category_AddInfo( p_cat, _("Type"), _("Subtitle") );

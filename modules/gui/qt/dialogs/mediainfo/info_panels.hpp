@@ -151,10 +151,18 @@ class InfoPanel: public QWidget
 public:
     InfoPanel( QWidget * );
 private:
+    void updateOutput();
+
     QTreeWidget *InfoTree;
+    QTreeWidgetItem *outputItem = nullptr;
+    QString videoText, videoDetails;
+    QString audioText, audioDetails;
 public slots:
     void update( input_item_t * );
     void clear();
+    /* What is really played: a summary, and lines of details */
+    void setVideoOutput( const QString &text, const QString &details );
+    void setAudioOutput( const QString &text, const QString &details );
 };
 
 #endif

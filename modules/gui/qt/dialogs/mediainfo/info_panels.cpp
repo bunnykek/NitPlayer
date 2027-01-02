@@ -504,7 +504,8 @@ void InfoPanel::update( input_item_t *p_item)
         return;
     }
 
-    InfoTree->clear();
+    clear();
+    updateOutput();
     QTreeWidgetItem *current_item = NULL;
     QTreeWidgetItem *child_item = NULL;
 
@@ -535,6 +536,50 @@ void InfoPanel::update( input_item_t *p_item)
 void InfoPanel::clear()
 {
     InfoTree->clear();
+    outputItem = nullptr;
+}
+
+/**
+ * Show what is played above the description of the file, which cannot tell it
+ **/
+void InfoPanel::updateOutput()
+{
+    delete outputItem;
+    outputItem = nullptr;
+    if( videoText.isEmpty() && audioText.isEmpty() )
+        return;
+
+    outputItem = new QTreeWidgetItem( { qtr( "Now playing" ) } );
+    InfoTree->insertTopLevelItem( 0, outputItem );
+    outputItem->setExpanded( true );
+
+    const auto addOutput = [this]( const QString &name, const QString &text,
+                                   const QString &details )
+    {
+        if( text.isEmpty() )
+            return;
+        QTreeWidgetItem *item = new QTreeWidgetItem( { name + ": " + text } );
+        outputItem->addChild( item );
+        for( const QString &line : details.split( '\n', Qt::SkipEmptyParts ) )
+            item->addChild( new QTreeWidgetItem( { line } ) );
+        item->setExpanded( true );
+    };
+    addOutput( qtr( "Video" ), videoText, videoDetails );
+    addOutput( qtr( "Audio" ), audioText, audioDetails );
+}
+
+void InfoPanel::setVideoOutput( const QString &text, const QString &details )
+{
+    videoText = text;
+    videoDetails = details;
+    updateOutput();
+}
+
+void InfoPanel::setAudioOutput( const QString &text, const QString &details )
+{
+    audioText = text;
+    audioDetails = details;
+    updateOutput();
 }
 
 /**

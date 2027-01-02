@@ -10,7 +10,7 @@ For installation and known limits, see the [README](README.md).
 | Dolby Vision on Windows | Shown without its Dolby Vision data. Profile 5 has wrong colors. | Played, on HDR and SDR displays |
 | Dolby Atmos on speakers and headphones | Mixed down to 5.1 | Objects played at their own positions, with Dolby Digital Plus |
 | Dolby Atmos over HDMI | Sent as plain Dolby Digital Plus | Announced as Atmos to the receiver |
-| Format of the picture and sound | Codec names in a separate window | Shown in the control bar |
+| Format of the picture and sound | Codec names in a separate window | Shown in the control bar, details in that window too |
 | 120 fps video | Many dropped pictures | Far fewer dropped pictures |
 
 ## Picture
@@ -79,6 +79,11 @@ details, such as the Dolby Vision profile and the engine.
 | `Dolby Atmos` | The Atmos objects are played, or the Atmos stream is sent to the device |
 | `Dolby Atmos → 5.1` | The track has Atmos, but only its channels are played |
 | `Dolby Digital Plus 5.1`, `AAC Stereo`, ... | Codec and channels of any other track |
+
+The codec information window (*Tools > Codec Information*, or Ctrl+J) has the same, with
+the details, under *Now playing*. Below it, the description of the file now tells the
+Dolby Vision profile and Dolby Atmos. It no longer shows BT.709 colors for profile 5,
+whose colors are in a format of Dolby.
 
 ### Settings
 

@@ -122,6 +122,19 @@ MediaInfoDialog::MediaInfoDialog(qt_intf_t *_p_intf,
         connect( THEMIM, &PlayerController::statisticsUpdated,
                   ISP, &InputStatsPanel::update, Qt::DirectConnection);
 
+        const auto updateVideoOutput = [this]() {
+            IP->setVideoOutput( THEMIM->getVideoFormatText(),
+                                THEMIM->getVideoFormatDetails() );
+        };
+        const auto updateAudioOutput = [this]() {
+            IP->setAudioOutput( THEMIM->getAudioFormatText(),
+                                THEMIM->getAudioFormatDetails() );
+        };
+        connect( THEMIM, &PlayerController::videoFormatChanged, this, updateVideoOutput );
+        connect( THEMIM, &PlayerController::audioFormatChanged, this, updateAudioOutput );
+        updateVideoOutput();
+        updateAudioOutput();
+
         p_item = SharedInputItem{ THEMIM->getInput() };
     }
     else
