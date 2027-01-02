@@ -36,6 +36,13 @@ vlc_tests += {
 endif
 
 vlc_tests += {
+    'name' : 'test_modules_packetizer_a52',
+    'sources' : files('packetizer/a52.c'),
+    'suite' : ['modules', 'test_modules'],
+    'link_with' : [libvlc, libvlccore],
+}
+
+vlc_tests += {
     'name' : 'test_modules_packetizer_helpers',
     'sources' : files('packetizer/helpers.c'),
     'suite' : ['modules', 'test_modules'],

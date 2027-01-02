@@ -310,7 +310,7 @@ static inline int vlc_a52_ParseEac3BitstreamInfo( struct vlc_a52_bitstream_info 
             }
             if( bs_read1( &s ) )
             {
-                const uint8_t blkspersyncframe[] = { 0+1, 1, 2, 6 };
+                const uint8_t blkspersyncframe[] = { 1, 2, 3, 6 };
                 const size_t nb = blkspersyncframe[bs->eac3.i_numblkscod];
                 for(size_t i=0; i<nb; i++)
                 {
@@ -347,8 +347,10 @@ static inline int vlc_a52_ParseEac3BitstreamInfo( struct vlc_a52_bitstream_info 
     /* cf. ETSI TS 103 420, 8.3 */
     if( bs_read1( &s ) ) /* addbsie */
     {
-        bs_skip( &s, 6 + 7 ); /* addbsil + reserved */
-        bs->eac3.b_joc = bs_read1( &s ); /* flag_ec3_extension_type_a */
+        const unsigned i_addbsi = bs_read( &s, 6 ) + 1;
+        bs_skip( &s, 7 ); /* reserved */
+        /* flag_ec3_extension_type_a, followed by its complexity index */
+        bs->eac3.b_joc = bs_read1( &s ) && i_addbsi >= 2;
     }
 
     return VLC_SUCCESS;
