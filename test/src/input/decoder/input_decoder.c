@@ -191,6 +191,33 @@ static int OpenDecoder(vlc_object_t *obj)
     return VLC_SUCCESS;
 }
 
+static int AudioDecoderDecode(decoder_t *dec, vlc_frame_t *frame)
+{
+    (void)dec;
+    if (frame != NULL)
+        vlc_frame_Release(frame);
+    return VLCDEC_SUCCESS;
+}
+
+static int OpenAudioDecoder(vlc_object_t *obj)
+{
+    struct input_decoder_scenario *scenario = &input_decoder_scenarios[current_scenario];
+    if (scenario->audio_decoder_setup == NULL)
+        return VLC_EGENERIC;
+
+    decoder_t *dec = (decoder_t*)obj;
+
+    dec->pf_decode = AudioDecoderDecode;
+    dec->pf_get_cc = NULL;
+    dec->pf_flush = NULL;
+    es_format_Clean(&dec->fmt_out);
+    es_format_Copy(&dec->fmt_out, dec->fmt_in);
+
+    scenario->audio_decoder_setup(dec);
+
+    return VLC_SUCCESS;
+}
+
 static int OpenCcDecoder(vlc_object_t *obj)
 {
     struct input_decoder_scenario *scenario = &input_decoder_scenarios[current_scenario];
@@ -448,6 +475,10 @@ vlc_module_begin()
     add_submodule()
         set_callbacks(OpenDecoder, CloseDecoder)
         set_capability("video decoder", INT_MAX)
+
+    add_submodule()
+        set_callback(OpenAudioDecoder)
+        set_capability("audio decoder", INT_MAX)
 
     add_submodule()
         set_callbacks(OpenCcDecoder, CloseCcDecoder)

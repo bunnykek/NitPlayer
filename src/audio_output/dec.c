@@ -393,18 +393,6 @@ static void stream_UpdateInfo(vlc_aout_stream *stream)
 static int stream_OutputNew(vlc_aout_stream *stream)
 {
     audio_output_t *aout = aout_stream_aout(stream);
-    aout_owner_t *owner = aout_stream_owner(stream);
-
-    if (!AOUT_FMT_LINEAR(&stream->mixer_format))
-    {
-        /* Only decoded audio can be stretched */
-        owner->passthrough_refused = stream->sync.rate != 1.f;
-        if (owner->passthrough_refused)
-        {
-            msg_Dbg(aout, "no passthrough at rate %f", stream->sync.rate);
-            return -1;
-        }
-    }
 
     int ret = aout_OutputNew(aout, stream, &stream->mixer_format,
                              stream->input_profile, &stream->filter_format,
@@ -476,7 +464,7 @@ vlc_aout_stream * vlc_aout_stream_New(audio_output_t *p_aout,
 
     vlc_mutex_init(&stream->timing.lock);
 
-    stream->sync.rate = cfg->rate != 0.f ? cfg->rate : 1.f;
+    stream->sync.rate = 1.f;
     stream->sync.resamp_type = AOUT_RESAMPLING_NONE;
     stream->sync.delay = stream->sync.request_delay = 0;
 
@@ -1081,16 +1069,7 @@ void vlc_aout_stream_ChangePause(vlc_aout_stream *stream, bool paused, vlc_tick_
 
 void vlc_aout_stream_ChangeRate(vlc_aout_stream *stream, float rate)
 {
-    aout_owner_t *owner = aout_stream_owner(stream);
-    const bool changed = (stream->sync.rate != 1.f) != (rate != 1.f);
-
     stream->sync.rate = rate;
-
-    /* Decode the audio while the rate is not the nominal one, and go back to
-     * the passthrough with it */
-    if (changed && (rate != 1.f ? !AOUT_FMT_LINEAR(&stream->input_format)
-                                : owner->passthrough_refused))
-        vlc_aout_stream_RequestRestart(stream, AOUT_RESTART_OUTPUT_DEC);
 }
 
 void vlc_aout_stream_ChangeDelay(vlc_aout_stream *stream, vlc_tick_t delay)

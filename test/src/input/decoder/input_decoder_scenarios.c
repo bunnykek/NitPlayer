@@ -27,6 +27,7 @@
 #define MODULE_STRING "test_input_decoder_mock"
 
 #include <vlc_common.h>
+#include <vlc_aout.h>
 #include <vlc_messages.h>
 #include <vlc_player.h>
 #include <vlc_interface.h>
@@ -51,6 +52,8 @@ static struct scenario_data
     bool has_reload;
     bool stream_out_sent;
     size_t decoder_image_sent;
+    vlc_sem_t audio_decoder_opened;
+    bool audio_passthrough;
     size_t cc_track_idx;
 } scenario_data;
 
@@ -841,6 +844,43 @@ static void interface_setup_seek_and_switch(intf_thread_t *intf)
     switch_held_media(intf, true);
 }
 
+/* Prefer a passthrough, and decode when it is refused. */
+static void audio_decoder_setup_passthrough(decoder_t *dec)
+{
+    dec->fmt_out.i_codec = VLC_CODEC_A52;
+    dec->fmt_out.audio.i_format = VLC_CODEC_A52;
+    scenario_data.audio_passthrough = decoder_UpdateAudioFormat(dec) == VLC_SUCCESS;
+    if (!scenario_data.audio_passthrough)
+    {
+        dec->fmt_out.i_codec = VLC_CODEC_S16N;
+        dec->fmt_out.audio.i_format = VLC_CODEC_S16N;
+        aout_FormatPrepare(&dec->fmt_out.audio);
+        int ret = decoder_UpdateAudioFormat(dec);
+        assert(ret == VLC_SUCCESS);
+    }
+    vlc_sem_post(&scenario_data.audio_decoder_opened);
+}
+
+static void interface_setup_rate_passthrough(intf_thread_t *intf)
+{
+    vlc_player_t *player = (vlc_player_t *)intf->p_sys;
+    static const float rates[] = { 1.5f, 1.f, 0.5f, 1.f };
+
+    vlc_sem_wait(&scenario_data.audio_decoder_opened);
+    assert(scenario_data.audio_passthrough);
+
+    for (size_t i = 0; i < ARRAY_SIZE(rates); i++)
+    {
+        vlc_player_Lock(player);
+        vlc_player_ChangeRate(player, rates[i]);
+        vlc_player_Unlock(player);
+
+        vlc_sem_wait(&scenario_data.audio_decoder_opened);
+        assert(scenario_data.audio_passthrough == (rates[i] == 1.f));
+    }
+    vlc_sem_post(&scenario_data.wait_stop);
+}
+
 static const vlc_fourcc_t subpicture_chromas[] = {
     VLC_CODEC_RGBA, 0
 };
@@ -1077,6 +1117,14 @@ struct input_decoder_scenario input_decoder_scenarios[] =
     .display_prepare = display_prepare_noop,
     .text_renderer_render = cc_text_renderer_render_608_02,
 },
+{
+    /* Compressed audio can't be stretched: it has to be decoded at any other
+     * rate than the nominal one. */
+    .name = "the audio passthrough stops while the rate is changed",
+    .source = "mock://audio_track_count=1;length=100000000000",
+    .audio_decoder_setup = audio_decoder_setup_passthrough,
+    .interface_setup = interface_setup_rate_passthrough,
+},
 };
 
 size_t input_decoder_scenarios_count = ARRAY_SIZE(input_decoder_scenarios);
@@ -1095,6 +1143,7 @@ void input_decoder_scenario_init(void)
     scenario_data.cc_track_idx = 1;
     vlc_sem_init(&scenario_data.wait_stop, 0);
     vlc_sem_init(&scenario_data.wait_ready_to_flush, 0);
+    vlc_sem_init(&scenario_data.audio_decoder_opened, 0);
 }
 
 void input_decoder_scenario_wait(intf_thread_t *intf, struct input_decoder_scenario *scenario)

@@ -38,6 +38,7 @@ struct input_decoder_scenario {
     void (*decoder_setup)(decoder_t *);
     void (*decoder_destroy)(decoder_t *);
     int (*decoder_decode)(decoder_t *, picture_t *);
+    void (*audio_decoder_setup)(decoder_t *);
     void (*cc_decoder_setup)(decoder_t *);
     void (*cc_decoder_destroy)(decoder_t *);
     int (*cc_decoder_decode)(decoder_t *, vlc_frame_t *in);

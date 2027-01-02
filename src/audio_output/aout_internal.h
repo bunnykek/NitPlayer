@@ -54,7 +54,6 @@ typedef struct
     bool bitexact;
 
     vlc_aout_stream *main_stream;
-    bool passthrough_refused; /**< because of the playback rate */
 
     struct
     {
@@ -162,7 +161,6 @@ struct vlc_aout_stream_cfg
     struct vlc_clock_t *clock;
     const char *str_id;
     const audio_replay_gain_t *replay_gain;
-    float rate; /**< playback rate, 0 for the nominal one */
 };
 
 vlc_aout_stream *vlc_aout_stream_New(audio_output_t *p_aout,

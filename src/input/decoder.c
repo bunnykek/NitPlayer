@@ -144,6 +144,7 @@ struct decoder_audio
     audio_output_t *aout;
     vlc_aout_stream *stream;
     bool drained;
+    bool passthrough_refused; /* because of the playback rate */
 };
 
 struct decoder_spu
@@ -463,6 +464,12 @@ static void Decoder_ChangeOutputRate( vlc_input_decoder_t *p_owner, float rate )
         case AUDIO_ES:
             if( p_owner->audio.stream != NULL )
                 vlc_aout_stream_ChangeRate( p_owner->audio.stream, rate );
+            /* Only decoded audio can be stretched: decode it while the rate is
+             * not the nominal one, then go back to the passthrough. */
+            if( rate != 1.f ? ( p_owner->audio.stream != NULL
+                             && !AOUT_FMT_LINEAR( &p_owner->fmt.audio ) )
+                            : p_owner->audio.passthrough_refused )
+                atomic_store( &p_owner->reload, RELOAD_DECODER_AOUT );
             break;
         case SPU_ES:
             if( p_owner->spu.vout != NULL )
@@ -666,6 +673,19 @@ static int ModuleThread_UpdateAudioFormat( decoder_t *p_dec )
     {
         p_dec->fmt_out.audio.i_format = p_dec->fmt_out.i_codec;
 
+        if( !AOUT_FMT_LINEAR( &p_dec->fmt_out.audio ) )
+        {
+            vlc_fifo_Lock(p_owner->p_fifo);
+            const float rate = p_owner->output_rate;
+            p_owner->audio.passthrough_refused = rate != 1.f;
+            vlc_fifo_Unlock(p_owner->p_fifo);
+            if( rate != 1.f )
+            {
+                msg_Dbg( p_dec, "no passthrough at rate %f", rate );
+                return -1;
+            }
+        }
+
         audio_sample_format_t format = p_dec->fmt_out.audio;
         aout_FormatPrepare( &format );
 
@@ -684,10 +704,6 @@ static int ModuleThread_UpdateAudioFormat( decoder_t *p_dec )
         p_aout = input_resource_GetAout( p_owner->p_resource );
         if( p_aout )
         {
-            vlc_fifo_Lock(p_owner->p_fifo);
-            const float rate = p_owner->output_rate;
-            vlc_fifo_Unlock(p_owner->p_fifo);
-
             const struct vlc_aout_stream_cfg cfg = {
                 .fmt = &format,
                 .profile = p_dec->fmt_out.i_profile,
@@ -695,7 +711,6 @@ static int ModuleThread_UpdateAudioFormat( decoder_t *p_dec )
                 .clock = p_owner->p_clock,
                 .str_id = p_owner->psz_id,
                 .replay_gain = &p_dec->fmt_out.audio_replay_gain,
-                .rate = rate,
             };
             p_astream = vlc_aout_stream_New( p_aout, &cfg );
             if( p_astream == NULL )
