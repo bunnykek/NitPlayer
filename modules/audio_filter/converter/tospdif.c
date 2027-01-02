@@ -310,17 +310,7 @@ static int write_buffer_eac3( filter_t *p_filter, block_t *p_in_buf )
     return SPDIF_SUCCESS;
 }
 
-/* Adapted from libavformat/spdifenc.c:
- * It seems Dolby TrueHD frames have to be encapsulated in MAT frames before
- * they can be encapsulated in IEC 61937.
- * Here we encapsulate 24 TrueHD frames in a single MAT frame, padding them
- * to achieve constant rate.
- * The actual format of a MAT frame is unknown, but the below seems to work.
- * However, it seems it is not actually necessary for the 24 TrueHD frames to
- * be in an exact alignment with the MAT frame
- */
-/*
- * TrueHD and MLP are sent in MAT frames of 61424 bytes, one every 61440 bytes.
+/* TrueHD and MLP are sent in MAT frames of 61424 bytes, one every 61440 bytes.
  * The access units inside are not evenly spaced: the timing codes they carry
  * tell where each of them goes, as large ones take the room of the next ones.
  *
@@ -530,8 +520,17 @@ static int write_buffer_truehd( filter_t *p_filter, block_t *p_in_buf )
     if( p_done == NULL )
         return SPDIF_MORE_DATA;
     /* Usually a single one */
+    unsigned i_nb_samples = 0;
+    for( const block_t *p_block = p_done; p_block != NULL; p_block = p_block->p_next )
+        i_nb_samples += p_block->i_nb_samples;
     p_sys->p_done = block_ChainGather( p_done );
-    return p_sys->p_done != NULL ? SPDIF_SUCCESS : SPDIF_ERROR;
+    if( p_sys->p_done == NULL )
+    {
+        block_ChainRelease( p_done );
+        return SPDIF_ERROR;
+    }
+    p_sys->p_done->i_nb_samples = i_nb_samples;
+    return SPDIF_SUCCESS;
 }
 
 static int write_buffer_dts( filter_t *p_filter, block_t *p_in_buf )
