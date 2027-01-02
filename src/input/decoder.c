@@ -426,7 +426,7 @@ static void Decoder_ChangeOutputPause( vlc_input_decoder_t *p_owner, bool paused
 
     decoder_t *p_dec = &p_owner->dec;
 
-    switch( p_dec->fmt_in->i_cat )
+    switch( p_owner->cat )
     {
         case VIDEO_ES:
             msg_Dbg( p_dec, "%s video", paused ? "pausing" : "resuming" );
@@ -454,7 +454,7 @@ static void Decoder_ChangeOutputRate( vlc_input_decoder_t *p_owner, float rate )
     decoder_t *p_dec = &p_owner->dec;
 
     msg_Dbg( p_dec, "changing rate: %f", rate );
-    switch( p_dec->fmt_in->i_cat )
+    switch( p_owner->cat )
     {
         case VIDEO_ES:
             if( p_owner->video.vout != NULL && p_owner->video.started )
@@ -485,7 +485,7 @@ static void Decoder_ChangeOutputDelay( vlc_input_decoder_t *p_owner, vlc_tick_t 
     decoder_t *p_dec = &p_owner->dec;
 
     msg_Dbg( p_dec, "changing delay: %"PRId64, delay );
-    switch( p_dec->fmt_in->i_cat )
+    switch( p_owner->cat )
     {
         case VIDEO_ES:
             if( p_owner->video.vout != NULL && p_owner->video.started )
@@ -1955,7 +1955,8 @@ static void DecoderThread_Flush( vlc_input_decoder_t *p_owner )
     if ( p_dec->pf_flush != NULL )
         p_dec->pf_flush( p_dec );
 
-    p_owner->error = false;
+    /* There is nothing to decode with after a failed reload */
+    p_owner->error = p_owner->p_sout == NULL && p_dec->p_module == NULL;
 }
 
 static void Decoder_VideoDrained(vlc_input_decoder_t *owner)
