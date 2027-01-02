@@ -85,6 +85,8 @@ the details, under *Now playing*. Below it, the description of the file now tell
 Dolby Vision profile and Dolby Atmos. It no longer shows BT.709 colors for profile 5,
 whose colors are in a format of Dolby.
 
+<img src="doc/images/codec-information.png" width="560" alt="Codec information window, with what is playing now above the details of the video stream">
+
 ### Settings
 
 They are in the menus, where they apply at once to what is playing, and in the

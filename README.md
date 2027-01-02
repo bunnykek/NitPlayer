@@ -9,10 +9,13 @@ based on the development version of VLC 4, and plays everything that VLC plays.
 **[Download](#download)** | **[Features](#features)** | **[Settings](#settings)** | **[Known limits](#known-limits)** |
 **[Requirements](#requirements)** | **[Building](#building)** | **[Full feature list](FEATURES.md)**
 
-![The player at the start of a Dolby Vision video, with the Dolby Vision logo and the text "Dolby Vision | Dolby Atmos" in the control bar](doc/images/player.png)
+![The player with a paused Dolby Vision film, the Dolby Vision logo in the corner and the text "Dolby Vision | Dolby Atmos" above the seek bar](doc/images/player.png)
 
-<sub>The Dolby Vision logo appears when a video starts. It comes from the Dolby extension
-of Windows, and is not part of the player. Picture in the video: NASA.</sub>
+![Another scene of the film, with the same logo and text](doc/images/player-2.png)
+
+<sub>The Dolby Vision logo is only shown for a moment. It comes from the Dolby extension
+of Windows, and is not part of the player. The film belongs to its owners, and is not
+included.</sub>
 
 > [!NOTE]
 > This is an independent project. It is not affiliated with or endorsed by VideoLAN
@@ -71,7 +74,12 @@ These are the additions to VLC. [FEATURES.md](FEATURES.md) describes them in det
   `Dolby Vision | Dolby Atmos`, or `Dolby Vision → SDR` while HDR is off. Point at it
   for details.
 
-  ![Control bar of the player, with the text "Dolby Vision | Dolby Atmos"](doc/images/control-bar.png)
+  <img src="doc/images/control-bar.png" width="560" alt="Control bar with the text Dolby Vision | Dolby Atmos, and the details above it: Dolby Vision profile 8 processed by the Dolby extension and shown in HDR, Dolby Digital Plus 5.1 with Dolby Atmos whose objects are placed by Windows">
+
+- **Codec information** (*Tools > Codec Information*, or Ctrl+J): tells how the picture and
+  sound are played, and what the file contains.
+
+  <img src="doc/images/codec-information.png" width="560" alt="Codec information window, with what is playing now above the details of the video stream">
 
 - **Choices in the menus and preferences**, which apply during playback.
 - **Accent color**: purple, or one of seven other colors, or the one of Windows. Choose it
