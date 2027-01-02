@@ -45,6 +45,9 @@
 #include <vlc_window.h>
 #include <vlc_modules.h>
 
+#include <QEvent>
+#include <QWindow>
+
 
 using namespace vlc;
 
@@ -112,6 +115,29 @@ struct CompositorWindow {
     /* Callback setup from commonSetupVoutWindow. It usually comes from the main qt.cpp
      * file so as to handle the reference counting of Qt's resources. */
     void (*destroy_cb)(struct vlc_window *wnd);
+};
+
+/* Once the interface is unloaded, nothing handles the requests to close its
+ * window anymore, and Qt would destroy it. The video output can still use it. */
+class CloseRequestBlocker : public QObject
+{
+public:
+    CloseRequestBlocker(const std::atomic<vlc_window_t *> &videoWindow, QObject *parent)
+        : QObject(parent)
+        , m_videoWindow(videoWindow)
+    {
+    }
+
+    bool eventFilter(QObject *, QEvent *event) override
+    {
+        if (event->type() != QEvent::Close || m_videoWindow == nullptr)
+            return false;
+        event->ignore();
+        return true;
+    }
+
+private:
+    const std::atomic<vlc_window_t *> &m_videoWindow;
 };
 
 }
@@ -412,6 +438,9 @@ void CompositorVideo::commonGUIDestroy()
 #endif
     m_interfaceWindowHandler.reset();
     m_mainCtx = nullptr;
+
+    if (QWindow *const window = interfaceMainWindow())
+        window->installEventFilter(new CloseRequestBlocker(m_wnd, this));
 }
 
 void CompositorVideo::commonIntfDestroy()

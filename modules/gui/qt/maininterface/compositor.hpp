@@ -22,6 +22,7 @@
 # include "config.h"
 #endif
 
+#include <atomic>
 #include <memory>
 
 #include <QObject>
@@ -215,7 +216,7 @@ protected slots:
 
 protected:
     qt_intf_t *m_intf = nullptr;
-    vlc_window_t* m_wnd = nullptr;
+    std::atomic<vlc_window_t*> m_wnd = nullptr; // set and reset by the thread of the video output
 
     MainCtx* m_mainCtx = nullptr;
 
