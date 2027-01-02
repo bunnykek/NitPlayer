@@ -12,8 +12,7 @@ based on the development version of VLC 4, and plays everything that VLC plays.
 ![Another scene of the film, with the same logo and text](doc/images/player-2.png)
 
 <sub>The Dolby Vision logo is only shown for a moment. It comes from the Dolby extension
-of Windows, and is not part of the player. The film belongs to its owners, and is not
-included.</sub>
+of Windows, and is not part of the player.</sub>
 
 > [!NOTE]
 > This is an independent project. It is not affiliated with or endorsed by VideoLAN
