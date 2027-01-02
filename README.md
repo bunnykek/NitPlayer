@@ -6,8 +6,6 @@ A free and open source media player for Windows that plays **Dolby Vision** and
 **Dolby Atmos**. It is a fork of [VLC media player](https://www.videolan.org/vlc/),
 based on the development version of VLC 4, and plays everything that VLC plays.
 
-**[Download](#download)** | **[Features](#features)** | **[Settings](#settings)** | **[Known limits](#known-limits)** |
-**[Requirements](#requirements)** | **[Building](#building)** | **[Full feature list](FEATURES.md)**
 
 ![The player with a paused Dolby Vision film, the Dolby Vision logo in the corner and the text "Dolby Vision | Dolby Atmos" above the seek bar](doc/images/player.png)
 
